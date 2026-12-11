@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block title %}Тест-стенд{% endblock %}
+{% block content %}<h1>Тестовый стенд</h1>
+<p class="flash err">Только для APP_MODE=test. Все данные синтетические; в рабочем режиме эти страницы и эндпоинты возвращают 404.</p>
+<div class="split">
+<section class="card"><h2>Часы стенда (Алматы)</h2>
+<form id="clk" class="row"><div><label>Установить время</label><input type="datetime-local" name="now" data-type="dt"></div><button>Установить</button></form>
+<p class="actions"><button type="button" class="secondary" data-shift="5">+5 минут</button><button type="button" class="secondary" data-shift="60">+1 час</button><button type="button" class="secondary" id="real">Реальное время</button></p>
+<p><button type="button" id="worker">Запустить фоновые проверки (эскалации, доставка, календарь, дайджесты)</button></p><pre id="wres" class="muted"></pre></section>
+<section class="card"><h2>Имитатор СКУД</h2>
+<form id="gate"><div class="row"><div><label>Терминал</label><select name="deviceId"><option>T1</option><option>T2</option><option>T3</option><option>P1</option></select></div>
+<div><label>Направление</label><select name="direction"><option value="out">выход</option><option value="in">вход</option></select></div>
+<div><label>Тип</label><select name="eventType"><option value="passed">проход</option><option value="attempt">попытка</option><option value="denied">отказ</option></select></div></div>
+<label>Ученик / сотрудник</label><input name="who" id="gwho" placeholder="ФИО (поиск)" autocomplete="off"><div id="gfound"></div>
+<label>Ссылка СКУД (заполняется при выборе, например K00001)</label><input name="subjectRef" required>
+<p><button>Отправить событие</button></p></form><pre id="gres" class="muted"></pre>
+<p class="actions">{% for d in ['T1','T2','T3','P1'] %}<button type="button" class="secondary" data-dev="{{ d }}" data-on="0">{{ d }}: отключить</button><button type="button" class="secondary" data-dev="{{ d }}" data-on="1">{{ d }}: включить</button>{% endfor %}</p></section>
+<section class="card"><h2>Имитатор Telegram</h2>
+<form id="tg"><div class="row"><div><label>Telegram user id</label><input name="uid" value="777000" data-type="int"></div><div><label>Чат</label><select name="chat"><option value="private">личный</option><option value="-100500">группа -100500</option><option value="-100600">канал -100600</option></select></div></div>
+<label>Текст</label><input name="text" value="/start"><p><button>Отправить боту</button></p></form>
+<h3>Исходящие бота</h3><div id="tgout"></div></section>
+<section class="card"><h2>Google Calendar (имитатор)</h2>
+<p class="actions"><button type="button" class="secondary" data-cal="1">Сделать недоступным</button><button type="button" class="secondary" data-cal="0">Восстановить</button></p>
+<form id="cal"><label>Календарь</label><select name="cal"><option>pavilion@group.calendar.google.com</option><option>events@group.calendar.google.com</option></select>
+<div class="row"><div><label>ID события</label><input name="id" value="ext-1"></div><div><label>Название</label><input name="summary" value="Внешнее мероприятие"></div></div>
+<div class="row"><div><label>Начало</label><input type="datetime-local" name="start" data-type="dt" required></div><div><label>Конец</label><input type="datetime-local" name="end" data-type="dt" required></div>
+<div><label>Статус</label><select name="status"><option value="confirmed">confirmed</option><option value="cancelled">cancelled</option></select></div></div>
+<p><button>Изменить во внешнем календаре</button></p></form></section>
+</div>{% endblock %}
+{% block js %}
+const show = (id, x) => { document.getElementById(id).textContent = JSON.stringify(x, null, 2); };
+const clk = document.getElementById("clk");
+clk.addEventListener("submit", async (e) => { e.preventDefault(); try { await api("POST", "/test/clock", S.formData(clk)); location.reload(); } catch (x) { flash(x.message, "err"); } });
+document.querySelectorAll("[data-shift]").forEach((b) => b.onclick = async () => {
+  const now = new Date(document.querySelector(".testbar").dataset.now || Date.now()); now.setMinutes(now.getMinutes() + +b.dataset.shift);
+  await api("POST", "/test/clock", {now: now.toISOString()}); location.reload(); });
+document.getElementById("real").onclick = async () => { await api("POST", "/test/clock", {}); location.reload(); };
+document.getElementById("worker").onclick = async () => { try { show("wres", await api("POST", "/test/worker/run", {})); } catch (e) { flash(e.message, "err"); } };
+const gf = document.getElementById("gate"); let t;
+document.getElementById("gwho").addEventListener("input", (ev) => { clearTimeout(t); const q = ev.target.value; if (q.length < 2) return;
+  t = setTimeout(async () => { const rows = await api("GET", "/people?q=" + encodeURIComponent(q));
+    document.getElementById("gfound").replaceChildren(...rows.slice(0, 8).map((p) => el("button", {type: "button", class: "secondary", onclick: async () => {
+      const c = await api("GET", "/people/" + p.id); const r = c.refs.find((x) => x.source === "skud"); gf.subjectRef.value = r ? r.externalId : ""; if (!r) flash("У человека нет ссылки СКУД", "err"); }}, `${p.lastName} ${p.firstName}`))); }, 250); });
+gf.addEventListener("submit", async (e) => { e.preventDefault(); const d = S.formData(gf);
+  const r = await fetch("/api/v1/test/gate/event", {method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf"]').content},
+    body: JSON.stringify({deviceId: d.deviceId, direction: d.direction, eventType: d.eventType, subjectRef: d.subjectRef})});
+  show("gres", await r.json()); });
+document.querySelectorAll("[data-dev]").forEach((b) => b.onclick = async () => { await api("POST", `/test/gate/devices/${b.dataset.dev}/online`, {online: b.dataset.on === "1"}); flash(`${b.dataset.dev}: ${b.dataset.on === "1" ? "в сети" : "отключён"}`); });
+const tg = document.getElementById("tg");
+tg.addEventListener("submit", async (e) => { e.preventDefault(); const d = S.formData(tg);
+  const r = await fetch("/api/v1/test/telegram/send", {method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf"]').content}, body: JSON.stringify(d)});
+  const j = await r.json(); if (!r.ok) flash(j.error ? j.error.message : "Ошибка", "err"); else flash("Сообщение обработано ботом"); loadOut(); });
+async function loadOut() { load("tgout", async () => table((await api("GET", "/test/telegram/outbound")).slice(0, 10), [["Когда", (m) => fmt(m.createdAt)], ["Чат", (m) => m.chatId], ["Текст", (m) => m.text], ["Статус", (m) => m.status]], "Пока пусто")); }
+loadOut();
+document.querySelectorAll("[data-cal]").forEach((b) => b.onclick = async () => { await api("POST", "/test/calendar/down", {down: b.dataset.cal === "1"}); flash(b.dataset.cal === "1" ? "Google Calendar недоступен" : "Google Calendar восстановлен"); });
+const cf = document.getElementById("cal");
+cf.addEventListener("submit", async (e) => { e.preventDefault(); const d = S.formData(cf);
+  try { await api("POST", `/test/calendar/${encodeURIComponent(d.cal)}/events`, {id: d.id, event: {summary: d.summary, status: d.status, start: {dateTime: d.start}, end: {dateTime: d.end}}}); flash("Внешнее событие изменено. Запустите фоновые проверки или синхронизацию."); }
+  catch (x) { flash(x.message, "err"); } });
+{% endblock %}

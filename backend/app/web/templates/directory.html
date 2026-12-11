@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block title %}Справочник{% endblock %}
+{% block content %}<h1>Справочник</h1>
+<div class="split"><section>
+<form id="sf" class="row"><div><label for="q">Поиск по ФИО</label><input id="q" name="q"></div><div><label>Тип</label><select name="kind"><option value="">все</option><option value="student">ученики</option><option value="staff">сотрудники</option><option value="guardian">представители</option></select></div><div><button>Найти</button></div></form>
+<div id="list"></div>
+<details class="card"><summary>Добавить человека</summary><form data-api="POST /people" data-then="reload" data-msg="Запись создана">
+<div class="row"><div><label>Тип</label><select name="kind"><option value="student">ученик</option><option value="staff">сотрудник</option><option value="guardian">представитель</option></select></div>
+<div><label>Класс (для ученика)</label><select name="classId" class="classes"><option value="">—</option></select></div></div>
+<div class="row"><div><label>Фамилия</label><input name="lastName" required></div><div><label>Имя</label><input name="firstName" required></div><div><label>Отчество</label><input name="middleName"></div></div>
+<div class="row"><div><label>Email</label><input name="email" type="email"></div><div><label>Телефон</label><input name="phone"></div><div><label>Внешний ID</label><input name="externalId"></div></div>
+<p><button>Создать</button></p></form></details>
+<p class="muted">Массовая загрузка учеников, сотрудников, связей и ID систем — через <a href="/admin/imports">импорт</a>.</p>
+</section><section id="card"><p class="muted">Выберите запись слева.</p></section></div>{% endblock %}
+{% block js %}
+const classes = await api("GET", "/classes"); document.querySelectorAll("select.classes").forEach((s) => classes.forEach((c) => s.append(el("option", {value: c.id}, c.code))));
+const ROLE_T = {teacher: "Учитель", homeroom: "Классный руководитель", mentor: "Ментор", deputy: "Завуч", coordinator: "Координатор", career: "Профориентатор", guard: "Охрана", guard_head: "Руководитель охраны",
+  duty: "Дежурный", hr: "HR", nurse: "Медработник", it: "ИТ", auditor: "Аудитор", admin: "Администратор", director: "Директор", pavilion: "Ответственный за павильон"};
+const sf = document.getElementById("sf");
+async function search() { const d = S.formData(sf); const u = new URLSearchParams(d);
+  load("list", async () => table(await api("GET", "/people?" + u), [["ФИО", (p) => el("a", {href: "#", onclick: (e) => { e.preventDefault(); openCard(p.id); }}, `${p.lastName} ${p.firstName} ${p.middleName || ""}`)], ["Тип", (p) => p.kind], ["Статус", (p) => status(p.status)]], "Не найдено")); }
+sf.addEventListener("submit", (e) => { e.preventDefault(); search(); }); search();
+function openCard(pid) { load("card", async () => {
+  const c = await api("GET", "/people/" + pid); const p = c.person;
+  const box = el("div", {class: "card"}, el("h2", {}, `${p.lastName} ${p.firstName} ${p.middleName || ""}`), dl([["Тип", p.kind], ["Статус", status(p.status)], ["Email", p.email], ["Класс (год)", p.grade],
+    ["Внешние ID", c.refs.map((r) => `${r.source}/${r.refType}: ${r.externalId}`).join("; ")], ["Трудоустройство", c.employment.map((e) => `${e.hrId} ${e.position || ""} (${e.status})`).join("; ")]]));
+  box.append(el("h3", {}, "Роли"), table(c.roles, [["Роль", (r) => ROLE_T[r.role] || r.role], ["Область", (r) => r.scopeType ? `${r.scopeType}` : "вся школа"], ["Период", (r) => `${fmt(r.validFrom, false)} – ${r.validTo ? fmt(r.validTo, false) : "бессрочно"}`],
+    ["", (r) => r.revokedAt ? "отозвана" : action("Отозвать", "POST", `/roles/${r.id}/revoke`, {reason: "изменение назначения"}, "Роль отозвана", "secondary", "Отозвать")]], "Ролей нет"));
+  if (p.kind === "staff") box.append(el("form", {"data-api": `POST /people/${p.id}/roles`, "data-msg": "Роль назначена", class: "row"},
+    el("select", {name: "role"}, Object.entries(ROLE_T).map(([k, v]) => el("option", {value: k}, v))), el("select", {name: "scopeId"}, el("option", {value: ""}, "вся школа"), classes.map((x) => el("option", {value: x.id}, "класс " + x.code))),
+    el("input", {type: "hidden", name: "scopeType", value: "class"}), el("input", {type: "date", name: "validFrom", required: true}), el("input", {type: "date", name: "validTo"}), el("input", {name: "reason", placeholder: "основание", required: true}), el("button", {}, "Назначить")));
+  box.append(el("h3", {}, "Связи представитель — ученик"), table(c.links, [["Представитель", (l) => l.guardian], ["Ученик", (l) => l.student], ["Отношение", (l) => l.link.relation], ["Проверка", (l) => status(l.link.verification)],
+    ["", (l) => l.link.verification !== "verified" ? action("Подтвердить", "POST", `/guardian-links/${l.link.id}/verify`, {status: "verified"}, "Связь подтверждена", "secondary") : ""]], "Связей нет"));
+  if (p.kind === "guardian") {
+    box.append(el("form", {"data-api": "POST /guardian-links", "data-msg": "Связь создана: требуется проверка", class: "row"}, el("input", {type: "hidden", name: "guardianId", value: p.id}),
+      el("input", {name: "studentId", placeholder: "ID ученика", required: true}), el("input", {name: "relation", placeholder: "мать / отец / опекун", required: true}), el("button", {class: "secondary"}, "Связать с учеником")));
+    box.append(el("p", {}, el("button", {type: "button", onclick: async () => { try { const r = await api("POST", `/people/${p.id}/invite`, {}); flash("Приглашение отправлено" + (r.testLink ? ": " + r.testLink : "")); } catch (e) { flash(e.message, "err"); } }}, "Отправить приглашение")));
+  }
+  if (has("admin", "deputy", "it")) box.append(el("p", {}, action("Срочно заблокировать вход", "POST", `/people/${p.id}/block`, {reason: "утрата доступа"}, "Аккаунт заблокирован, сеансы завершены", "danger", "Заблокировать")));
+  return box; }); }
+{% endblock %}

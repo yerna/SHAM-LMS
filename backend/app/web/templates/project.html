@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block title %}Проект{% endblock %}
+{% block content %}<p><a href="/projects">← Проекты</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+const STG = {proposal: "Предложение", agreement: "Согласование", work: "Работа", review: "Проверка", rework: "Доработка", completion: "Завершение"};
+load("card", async () => {
+  const p = await api("GET", "/projects/" + P.pid);
+  const teacher = p.teachers.some((t) => t.teacherId === ME); const member = p.members.some((m) => m.studentId === ME);
+  const box = el("div", {}, el("h1", {}, p.title), el("div", {class: "card"}, dl([["Цель", p.goal], ["Статус", status(p.status)], ["Срок", fmt(p.dueOn)],
+    ["Учителя", p.teachers.map((t) => `${t.name}${t.isLead ? " (ведущий)" : ""}${t.subject ? " · " + t.subject : ""}`).join("; ")],
+    ["Участники", p.members.map((m) => `${m.name} — ${m.role}`).join("; ")],
+    ["Прогресс", `${p.progress.percent}% · просрочено этапов: ${p.progress.overdue}`], ["Последнее действие учеников", fmt(p.progress.lastStudentAction)]])));
+  box.append(el("h2", {}, "Этапы"), table(p.milestones, [["Этап", (m) => STG[m.stage] || m.stage], ["Что сделать", (m) => m.title], ["Ожидаемый результат", (m) => m.expectedResult],
+    ["Срок", (m) => [fmt(m.dueOn), (m.dueHistory || []).length ? el("small", {}, ` (переносов: ${m.dueHistory.length})`) : ""]], ["Принят", (m) => m.acceptedAt ? fmt(m.acceptedAt) : (teacher ? action("Принять", "POST", `/milestones/${m.id}/accept`, {}, "Этап принят", "secondary") : "нет")]], "Этапов нет"));
+  if (teacher) box.append(el("form", {class: "card", "data-api": `POST /projects/${p.id}/milestones`, "data-then": "reload", "data-msg": "Этап добавлен"}, el("h2", {}, "Добавить этап"),
+    el("div", {class: "row"}, el("div", {}, el("label", {}, "Стадия"), el("select", {name: "stage"}, Object.entries(STG).map(([k, v]) => el("option", {value: k}, v)))),
+      el("div", {}, el("label", {}, "Название"), el("input", {name: "title", required: true})), el("div", {}, el("label", {}, "Срок"), el("input", {type: "date", name: "dueOn", required: true}))),
+    el("label", {}, "Ожидаемый результат"), el("input", {name: "expectedResult", required: true}), el("p", {}, el("button", {}, "Добавить"))));
+  const rubrics = teacher ? await api("GET", "/rubrics") : [];
+  box.append(el("h2", {}, "Работы и версии"));
+  for (const s of p.submissions) {
+    const card = el("div", {class: "card"}, el("strong", {}, s.title), ` · ${s.kind}`);
+    card.append(table(s.versions, [["Версия", (v) => "v" + v.version], ["Сдана", (v) => fmt(v.createdAt)], ["Файл/ссылка", (v) => v.fileId ? link(`/api/v1/files/${v.fileId}`, "скачать") : (v.url ? link(v.url, "ссылка") : "—")],
+      ["Статус", (v) => status(v.status)], ["Отзыв", (v) => v.feedback],
+      ["", (v) => {
+        const a = el("div", {});
+        if (teacher) {
+          a.append(el("form", {"data-api": `POST /submission-versions/${v.id}/feedback`, "data-then": "reload", "data-msg": "Отзыв сохранён", class: "row"},
+            el("input", {name: "text", placeholder: "Отзыв", required: true}), el("select", {name: "status"}, el("option", {value: "accepted"}, "принять"), el("option", {value: "returned"}, "вернуть")), el("button", {class: "secondary"}, "Отзыв")));
+          a.append(el("form", {"data-api": `POST /submissions/${v.id}/scores`, "data-then": "reload", "data-msg": "Оценка по критерию сохранена", class: "row"},
+            el("select", {name: "studentId"}, p.members.map((m) => el("option", {value: m.studentId}, m.name))),
+            el("select", {name: "criterionId"}, rubrics.flatMap((r) => r.criteria.map((c) => el("option", {value: c.id}, `${r.subject}: ${c.name} (0–${c.scaleMax})`)))),
+            el("input", {name: "points", "data-type": "int", type: "number", min: 0, style: "max-width:80px", required: true}),
+            el("input", {name: "correctionReason", placeholder: "причина исправления", style: "max-width:200px"}), el("button", {class: "secondary"}, "Оценить")));
+          a.append(action("В архив", "POST", `/files/${v.fileId}/archive`, {allowCopy: true}, "Файл отправлен в архив", "secondary"));
+        }
+        if (member && v.status === "accepted") a.append(action("Добавить в портфолио", "POST", "/portfolio", {submissionId: s.id, reflection: ""}, "Работа в портфолио", "secondary"));
+        return a; }]]));
+    if (member) card.append(el("form", {"data-api": `POST /projects/${p.id}/submissions`, enctype: "multipart/form-data", "data-then": "reload", "data-msg": "Новая версия сдана", class: "row"},
+      el("input", {type: "hidden", name: "submissionId", value: s.id}), el("input", {type: "file", name: "file"}), el("input", {name: "url", placeholder: "или ссылка"}), el("button", {}, "Сдать новую версию")));
+    box.append(card);
+  }
+  if (member) box.append(el("form", {class: "card", "data-api": `POST /projects/${p.id}/submissions`, enctype: "multipart/form-data", "data-then": "reload", "data-msg": "Работа сдана"},
+    el("h2", {}, "Сдать новую работу"), el("div", {class: "row"}, el("div", {}, el("label", {}, "Название"), el("input", {name: "title", required: true})),
+      el("div", {}, el("label", {}, "Вид"), el("select", {name: "kind"}, ["script", "video", "photo", "presentation", "link"].map((k) => el("option", {value: k}, k))))),
+    el("label", {}, "Файл"), el("input", {type: "file", name: "file"}), el("label", {}, "или ссылка"), el("input", {name: "url"}),
+    el("label", {}, el("input", {type: "checkbox", name: "hasOtherChildren", value: "true"}), " На материале есть другие дети"), el("p", {}, el("button", {}, "Сдать"))));
+  if (teacher && p.teachers.find((t) => t.teacherId === ME && t.isLead)) box.append(el("form", {class: "card", "data-api": `POST /projects/${p.id}/publish`, "data-then": "reload", "data-msg": "Результат опубликован"},
+    el("h2", {}, "Опубликовать результат"), el("input", {name: "summary", required: true, placeholder: "Итог проекта"}), el("p", {}, el("button", {}, "Опубликовать"))));
+  return box;
+});
+{% endblock %}

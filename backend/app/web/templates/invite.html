@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Активация учётной записи{% endblock %}
+{% block content %}<div class="card"><h1>Активация учётной записи представителя</h1>
+<form method="post" action="/invite/{{ token }}">
+<label for="l">Логин</label><input id="l" name="login" required autocomplete="username">
+<label for="p">Пароль (не короче 10 символов)</label><input id="p" name="password" type="password" minlength="10" required autocomplete="new-password">
+<label for="c">Канал восстановления</label><select id="c" name="channel"><option value="email">Электронная почта</option><option value="phone">Телефон</option></select>
+<label for="ct">Адрес или номер для восстановления</label><input id="ct" name="contact" required>
+<p><button>Активировать</button></p></form></div>{% endblock %}

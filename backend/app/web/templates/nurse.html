@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% block title %}Планы помощи{% endblock %}
+{% block content %}<h1>Планы помощи (медицинский контур)</h1>
+<p class="muted">Данные хранятся в отдельной базе с шифрованием файлов. Публикует только медсестра после сверки с документом врача.</p>
+<div id="list"></div>
+<section class="card"><h2>Новая версия по документу</h2>
+<form id="vf" enctype="multipart/form-data">
+<label>Ученик (ID из справочника)</label><input name="studentId" id="vsid" required>
+<div class="row"><div><label>Источник</label><select name="source"><option value="guardian_document">Документ от представителя</option><option value="doctor_invite">Документ врача</option></select></div>
+<div><label>Автор документа (врач)</label><input name="author" required></div>
+<div><label>Дата документа</label><input type="date" name="documentDate" required></div><div><label>Пересмотр до</label><input type="date" name="reviewDue" required></div></div>
+<label>Признаки, требующие действий</label><textarea name="signs" required></textarea>
+<label>Что делать, кого вызвать</label><textarea name="actions" required></textarea>
+<div class="row"><div><label>Где принадлежности</label><input name="suppliesLocation" required></div><div><label>Кто может помогать</label><input name="authorizedPersons" required></div>
+<div><label>Экстренные контакты</label><input name="emergencyContacts" required></div></div>
+<label>Диагноз (необязательно; видят только сотрудники ниже)</label><input name="diagnosis">
+<label>ID сотрудников с правом видеть диагноз (через запятую)</label><input name="diagnosisReaderIds">
+<label>Файл документа</label><input type="file" name="file">
+<p><button>Сохранить черновик версии</button></p></form></section>
+<section class="card"><h2>Ссылка для врача</h2>
+<form id="inv"><label>Ученик (ID)</label><input name="sid" required><div class="row"><div><label>Врач</label><input name="doctorName" required></div><div><label>Номер лицензии</label><input name="doctorLicense" required></div></div>
+<p><button>Создать одноразовую ссылку</button></p></form><div id="invres"></div></section>
+{% endblock %}
+{% block js %}
+load("list", async () => table(await api("GET", "/care/overview"), [
+  ["Ученик", (r) => link(`/care/${r.studentId}`, r.student)], ["Действующая версия", (r) => r.published ? "v" + r.published : "нет"],
+  ["Пересмотр до", (r) => [fmt(r.reviewDue), r.expired ? [" ", el("span", {class: "badge err"}, "истёк")] : ""]],
+  ["Версии", (r) => el("div", {}, r.versions.map((v) => el("div", {}, `v${v.version} · ${v.author} · `, status(v.status), " ",
+    v.status === "draft" ? action("Опубликовать", "POST", `/care/versions/${v.id}/publish`, {}, "Версия опубликована") : "")))],
+  ["Задачи", (r) => r.tasks.map((t) => el("div", {}, el("span", {class: "badge warn"}, t.kind === "supplies_not_found" ? "принадлежности не найдены" : t.kind), " ", fmt(t.createdAt))) ],
+  ["", (r) => el("button", {type: "button", class: "secondary", onclick: () => { document.getElementById("vsid").value = r.studentId; document.querySelector("#inv [name=sid]").value = r.studentId; }}, "Выбрать")]], "Планов нет"));
+document.getElementById("vf").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const f = new FormData(ev.target); const sid = f.get("studentId"); f.delete("studentId");
+  try { const r = await api("POST", `/care/plans/${sid}/versions`, f); location.href = "/nurse?msg=" + encodeURIComponent(`Черновик v${r.version} сохранён`); }
+  catch (e) { flash(e.message, "err"); }
+});
+document.getElementById("inv").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const d = S.formData(ev.target);
+  try { const r = await api("POST", `/care/plans/${d.sid}/invites`, {doctorName: d.doctorName, doctorLicense: d.doctorLicense});
+    document.getElementById("invres").replaceChildren(el("p", {}, "Ссылка: ", link(r.link, r.link)),
+      el("p", {class: "muted"}, "Код проверки передайте врачу отдельным каналом" + (r.testCheckCode ? `. Тестовый режим: ${r.testCheckCode}` : "")));
+  } catch (e) { flash(e.message, "err"); }
+});
+{% endblock %}

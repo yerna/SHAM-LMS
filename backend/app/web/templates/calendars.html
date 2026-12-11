@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block title %}Календари{% endblock %}
+{% block content %}<h1>Google Calendar</h1><div id="src"></div>
+<section class="card"><h2>Импорт ICS</h2><form id="ics" enctype="multipart/form-data"><div class="row"><div><label>Файл .ics</label><input type="file" name="file" accept=".ics" required></div>
+<div><label>Назначение</label><select name="purpose"><option value="events">мероприятия</option><option value="pavilion">павильон</option></select></div><div><button>Предпросмотр</button></div></div></form><div id="icsres"></div></section>{% endblock %}
+{% block js %}
+load("src", async () => {
+  const d = await api("GET", "/calendars");
+  return el("div", {}, el("p", {}, "Режим: ", el("span", {class: "badge " + (d.mode === "fake" ? "warn" : "ok")}, d.mode === "fake" ? "тестовый имитатор (без ключей Google)" : "Google Calendar API")),
+    table(d.sources, [["Календарь", (s) => s.name], ["ID", (s) => s.externalCalendarId], ["Назначение", (s) => s.purpose], ["Состояние", (s) => status(s.status)],
+      ["Последняя синхронизация", (s) => fmt(s.lastSuccessAt)], ["Ошибка", (s) => s.lastError ? `${fmt(s.lastErrorAt)}: ${s.lastError}` : ""],
+      ["", (s) => action("Синхронизировать", "POST", `/calendars/${s.id}/sync`, {}, "Синхронизация выполнена", "secondary")]]),
+    el("h2", {}, "Конфликты"), table(d.conflicts, [["Сущность", (l) => `${l.entityType} ${l.entityId}`], ["Внешнее событие", (l) => l.externalId], ["Изменено", (l) => fmt(l.externalUpdated)],
+      ["", (l) => el("div", {class: "actions"}, action("Оставить версию SHAM", "POST", `/calendar-links/${l.id}/resolve`, {keep: "local"}, "Опубликована версия SHAM"), action("Принять внешнюю", "POST", `/calendar-links/${l.id}/resolve`, {keep: "external"}, "Принята внешняя версия", "secondary"))]], "Конфликтов нет"));
+});
+document.getElementById("ics").addEventListener("submit", async (ev) => { ev.preventDefault(); const form = ev.target; const f = new FormData(form); f.delete("purpose");
+  try { const rows = await api("POST", "/calendars/ics/preview", f);
+    document.getElementById("icsres").replaceChildren(table(rows, [["", (e) => el("input", {type: "checkbox", class: "sel", value: e.id, checked: true})], ["Событие", (e) => e.summary + (e.status === "cancelled" ? " (отменено)" : "")], ["Начало", (e) => fmt(e.start.dateTime || e.start.date)], ["Конец", (e) => fmt(e.end.dateTime || e.end.date)], ["Зона", (e) => e.tz],
+      ["Весь день", (e) => e.allDay ? "да" : ""], ["Повтор", (e) => (e.rrule || "") + (e.exdates ? ` · исключений: ${e.exdates}` : "") + (e.recurringEventId ? " · изменённый экземпляр" : "")]], "Событий нет"),
+      el("button", {type: "button", onclick: async () => { const picked = document.querySelectorAll(".sel:checked"); if (!picked.length) { flash("Выберите события", "err"); return; } const g = new FormData(form); g.set("selected", Array.from(document.querySelectorAll(".sel:checked")).map((c) => c.value).join(","));
+        try { await api("POST", "/calendars/ics/import", g); location.href = "?msg=" + encodeURIComponent("События импортированы"); } catch (e) { flash(e.message, "err"); } }}, "Импортировать выбранные"));
+  } catch (e) { flash(e.message, "err"); } });
+{% endblock %}

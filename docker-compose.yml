@@ -1,0 +1,56 @@
+# SHAM School: локальный запуск и тестовый стенд.
+# В рабочей среде PostgreSQL размещается в Казахстане (§21 ТЗ); медицинская БД — отдельный экземпляр
+# с отдельной технической ролью и ключом шифрования.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sham
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sham-dev-password}
+      POSTGRES_DB: sham
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U sham -d sham"], interval: 5s, retries: 20}
+
+  care-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sham_care
+      POSTGRES_PASSWORD: ${CARE_POSTGRES_PASSWORD:-sham-care-dev-password}
+      POSTGRES_DB: sham_care
+    volumes: [care-data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U sham_care -d sham_care"], interval: 5s, retries: 20}
+
+  migrate:
+    build: ./backend
+    env_file: .env
+    environment: &dbenv
+      DATABASE_URL: postgresql+psycopg://sham:${POSTGRES_PASSWORD:-sham-dev-password}@db:5432/sham
+      CARE_DATABASE_URL: postgresql+psycopg://sham_care:${CARE_POSTGRES_PASSWORD:-sham-care-dev-password}@care-db:5432/sham_care
+      FILE_STORAGE_DIR: /data/files
+      CARE_STORAGE_DIR: /data/care
+    # Миграции обеих БД; синтетические данные — только при APP_MODE=test и SEED_SYNTHETIC=1
+    command: >
+      sh -c "alembic -c alembic_main.ini upgrade head &&
+             alembic -c alembic_care.ini upgrade head &&
+             if [ \"$${SEED_SYNTHETIC:-0}\" = 1 ]; then python -m app.seed; fi"
+    depends_on: {db: {condition: service_healthy}, care-db: {condition: service_healthy}}
+
+  app:
+    build: ./backend
+    env_file: .env
+    environment: *dbenv
+    ports: ["8000:8000"]
+    volumes: [files:/data/files, care-files:/data/care]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"], interval: 15s}
+
+  # Фоновые проверки: эскалации, отзыв доступа, доставка outbox, синхронизация календаря, дайджесты Telegram
+  worker:
+    build: ./backend
+    env_file: .env
+    environment: *dbenv
+    command: python -m app.worker
+    volumes: [files:/data/files, care-files:/data/care]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+
+volumes: {db-data: {}, care-data: {}, files: {}, care-files: {}}

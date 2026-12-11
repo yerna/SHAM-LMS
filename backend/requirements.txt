@@ -1,0 +1,17 @@
+fastapi==0.167.0
+starlette==1.10.0
+uvicorn==0.56.0
+SQLAlchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.3.10
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-multipart==0.0.34
+Jinja2==3.1.6
+openpyxl==3.1.5
+icalendar==7.3.3
+argon2-cffi==25.1.0
+PyOTP==2.12.5
+PyJWT[crypto]==2.15.1
+cryptography==51.0.1
+httpx==0.29.0

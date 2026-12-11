@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Проекты{% endblock %}
+{% block content %}<h1>Проекты</h1>
+{% if 'teacher' in roles %}
+<details class="card"><summary>Новый проект</summary><form id="pf">
+<div class="row"><div><label>Название</label><input name="title" required></div><div><label>Предметы (коды через запятую)</label><input name="subjects" data-type="list" placeholder="MEDIA, PHYS"></div></div>
+<label>Цель</label><textarea name="goal" required></textarea>
+<div class="row"><div><label>Срок сдачи</label><input type="date" name="dueOn"></div><div><label>Второй учитель</label><select id="co"><option value="">—</option></select></div><div><label>Его предмет</label><input id="cosub"></div></div>
+<fieldset><legend>Ученики</legend><label>Класс</label><select id="cls"><option value="">—</option></select><div id="studs"></div></fieldset>
+<p><button>Создать</button></p></form></details>{% endif %}
+<div id="list"></div>{% endblock %}
+{% block js %}
+load("list", async () => table(await api("GET", "/projects"), [["Проект", (p) => link("/projects/" + p.id, p.title)], ["Предметы", (p) => (p.subjects || []).join(", ")],
+  ["Срок", (p) => fmt(p.dueOn)], ["Статус", (p) => status(p.status)]], "Проектов нет"));
+const pf = document.getElementById("pf");
+if (pf) {
+  (await api("GET", "/people?kind=staff")).forEach((p) => document.getElementById("co").append(el("option", {value: p.id}, p.name || `${p.lastName} ${p.firstName}`)));
+  const sel = document.getElementById("cls"); (await api("GET", "/classes")).forEach((c) => sel.append(el("option", {value: c.id}, c.code)));
+  sel.onchange = async () => { const st = await api("GET", "/people?kind=student&classId=" + sel.value);
+    document.getElementById("studs").replaceChildren(...st.map((p) => el("div", {class: "row"}, el("label", {}, el("input", {type: "checkbox", class: "m", value: p.id}), " ", p.name || `${p.lastName} ${p.firstName}`),
+      el("input", {class: "role", placeholder: "роль в проекте", style: "max-width:200px"})))); };
+  pf.addEventListener("submit", async (ev) => { ev.preventDefault();
+    const d = S.formData(pf); d.leadTeacherId = ME;
+    const co = document.getElementById("co").value; d.coTeachers = co ? [{id: co, subject: document.getElementById("cosub").value}] : [];
+    d.members = Array.from(pf.querySelectorAll("input.m:checked")).map((c) => ({id: c.value, role: c.closest(".row").querySelector(".role").value || "участник"}));
+    try { const p = await api("POST", "/projects", d); location.href = `/projects/${p.id}?msg=` + encodeURIComponent("Проект создан"); } catch (e) { flash(e.message, "err"); } });
+}
+{% endblock %}

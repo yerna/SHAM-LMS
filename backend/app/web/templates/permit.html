@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}Заявка на выход{% endblock %}
+{% block content %}<p><a href="/permits">← Все заявки</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+const STAGE = {homeroom: "Классный руководитель", deputy: "Завуч"};
+load("card", async () => {
+  const p = await api("GET", "/permits/" + P.pid); const v = p.current;
+  const box = el("div", {});
+  box.append(el("h1", {}, `${p.typeTitle}: ${p.student}`), el("div", {class: "card"}, dl([
+    ["Статус", el("span", {class: "badge"}, p.statusTitle)], ["Версия", p.currentVersion],
+    ["С", fmt(v.validFrom)], ["До", fmt(v.validUntil)], v.originalUntil ? ["Исходный срок", fmt(v.originalUntil)] : null,
+    ["Причина", v.reason], ["Кто забирает", v.pickupMode === "self" ? "ребёнок выходит сам" : `${v.pickupName || ""} ${v.pickupContact || ""}`],
+    ["Проверка на посту", v.verification], ["Выход", fmt(p.exitAt)], ["Возврат", fmt(p.returnAt)],
+  ])));
+  const acts = el("div", {class: "actions"});
+  const decide = (stage, decision, label, cls) => action(label, "POST", `/permits/${p.id}/decisions`, () => {
+    const c = document.getElementById("comment").value; if (decision !== "approve" && !c) { flash("Укажите комментарий", "err"); return false; }
+    return {version: p.currentVersion, stage, decision, comment: c || null}; }, "Решение сохранено", cls);
+  if (has("homeroom") && p.status === "submitted") acts.append(decide("homeroom", "approve", "Одобрить (кл. руководитель)"), decide("homeroom", "return", "Вернуть на уточнение", "secondary"), decide("homeroom", "reject", "Отклонить", "danger"));
+  if (has("deputy") && p.status === "homeroom_approved") acts.append(decide("deputy", "approve", "Утвердить и опубликовать на посту"), decide("deputy", "return", "Вернуть", "secondary"), decide("deputy", "reject", "Отклонить", "danger"));
+  if (acts.childNodes.length) box.append(el("div", {class: "card"}, el("h2", {}, "Решение"),
+    el("label", {for: "comment"}, "Комментарий (обязателен при возврате и отказе)"), el("input", {id: "comment"}), el("p", {}, acts)));
+  if (has("deputy") && ["published", "exiting", "exited"].includes(p.status)) box.append(el("form", {class: "card", "data-api": `POST /permits/${p.id}/extend`, "data-then": "reload", "data-msg": "Срок продлён"},
+    el("h2", {}, "Продлить срок"), el("input", {type: "hidden", name: "rowVersion", value: p.rowVersion, "data-type": "int"}),
+    el("label", {}, "Новый срок"), el("input", {type: "datetime-local", name: "until", "data-type": "dt", required: true}),
+    el("label", {}, "Основание"), el("input", {name: "reason", required: true}), el("p", {}, el("button", {}, "Продлить"))));
+  if (has("guardian") && ["draft", "submitted", "homeroom_approved", "returned", "published"].includes(p.status)) {
+    box.append(el("p", {}, action("Отменить заявку", "POST", `/permits/${p.id}/cancel`, {rowVersion: p.rowVersion}, "Заявка отменена", "danger", "Отменить")));
+    box.append(el("form", {class: "card", "data-api": `POST /permits/${p.id}/versions`, "data-then": "reload", "data-msg": "Создана новая версия: согласование начнётся заново"},
+      el("h2", {}, "Изменить (новая версия)"), el("input", {type: "hidden", name: "rowVersion", value: p.rowVersion, "data-type": "int"}),
+      el("input", {type: "hidden", name: "type", value: v.type}),
+      el("div", {class: "row"}, el("div", {}, el("label", {}, "С"), el("input", {type: "datetime-local", name: "from", "data-type": "dt", value: S.isoToLocal(v.validFrom)})),
+        el("div", {}, el("label", {}, "До"), el("input", {type: "datetime-local", name: "until", "data-type": "dt", value: S.isoToLocal(v.validUntil)}))),
+      el("label", {}, "Причина"), el("input", {name: "reason", value: v.reason || ""}),
+      el("input", {type: "hidden", name: "pickupMode", value: v.pickupMode}), v.pickupName ? el("input", {type: "hidden", name: "pickupName", value: v.pickupName}) : null,
+      el("p", {}, el("button", {}, "Сохранить новую версию"))));
+  }
+  box.append(el("h2", {}, "История согласования"), table(p.approvals, [["Когда", (a) => fmt(a.at)], ["Этап", (a) => STAGE[a.stage] || a.stage],
+    ["Версия", (a) => a.version], ["Решение", (a) => status(a.decision)], ["Комментарий", (a) => a.comment]], "Решений пока нет"));
+  return box;
+});
+{% endblock %}
