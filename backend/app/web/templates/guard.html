@@ -1,0 +1,79 @@
+{% extends "base.html" %}{% block title %}Пост охраны{% endblock %}
+{% block content %}
+<h1>Рабочее место охраны</h1>
+<div id="alerts"></div>
+<div class="split">
+<section class="card post-big" aria-labelledby="h-man"><h2 id="h-man">Ручная проверка ученика</h2>
+<p class="muted">Используется, когда терминал не сработал или нет связи. Сервер проверит разрешение и запишет проход.</p>
+<div class="row"><div><label for="cp">Пост</label><select id="cp"></select></div>
+<div style="flex:1"><label for="q">Фамилия или имя</label><input id="q" autocomplete="off" placeholder="Начните вводить"></div></div>
+<div id="found" aria-live="polite"></div>
+<details><summary>Запись из бумажного журнала (после восстановления)</summary>
+<label for="pt">Время прохода по журналу</label><input id="pt" type="datetime-local"></details>
+</section>
+<section class="card" aria-labelledby="h-cp"><h2 id="h-cp">Терминалы и связь</h2><div id="cps"></div></section>
+</div>
+<section class="card"><h2>Разрешения на сегодня</h2><div id="permits"></div></section>
+<section class="card"><h2>Выезды: допущенные ученики</h2><div id="trips"></div></section>
+<section class="card"><h2>Павильон: план дня и посетители</h2><div id="visits"></div></section>
+<p class="muted">Экран обновляется каждые 30 секунд. Причины заявок и медицинские данные охране не показываются.</p>
+{% endblock %}
+{% block js %}
+const DEC = {allow: ["Выход/вход разрешён", "ok"], deny: ["Нет действующего разрешения: не выпускать, вызвать дежурного", "err"],
+  reconcile: ["Требуется сверка", "warn"], incident: ["Создан инцидент: дежурный уведомлён", "err"], safe_zone: ["Ученик остаётся в безопасной зоне", "warn"],
+  duplicate_passage: ["Проход уже учтён (терминал или пост)", "ok"]};
+let board = null;
+async function refresh() {
+  try {
+    board = await api("GET", "/post/board");
+    const cp = document.getElementById("cp");
+    if (!cp.options.length) board.checkpoints.forEach((c) => cp.append(el("option", {value: c.id}, c.name)));
+    const offline = board.checkpoints.filter((c) => c.offlineSince);
+    document.getElementById("alerts").replaceChildren(...offline.map((c) => el("div", {class: "flash err alarm", role: "alert"},
+      `${c.name}: нет связи с ${time(c.offlineSince)}. Переход на ручной порядок: проверяйте разрешения на этом экране.`)));
+    document.getElementById("cps").replaceChildren(table(board.checkpoints, [["Пост", (c) => c.name + (c.perimeter ? "" : " (внутренний)")],
+      ["Связь", (c) => c.offlineSince ? el("span", {class: "badge err"}, "нет связи") : el("span", {class: "badge ok"}, "в сети")],
+      ["Последняя синхронизация", (c) => fmt(c.lastSync)]]));
+    document.getElementById("permits").replaceChildren(table(board.permits, [
+      ["Ученик", (p) => `${p.student} · ${p.class}`], ["Тип", (p) => p.typeTitle], ["Окно", (p) => time(p.from) + "–" + time(p.until)],
+      ["Кто забирает", (p) => p.pickup], ["Проверка", (p) => p.verification], ["Статус", (p) => el("span", {class: "badge"}, p.statusTitle)],
+      ["Выход / возврат", (p) => `${time(p.exitAt)} / ${time(p.returnAt)}`],
+      ["", (p) => el("div", {class: "actions"}, passBtn(p.studentId, "out", "Выпустить"), passBtn(p.studentId, "in", "Вернулся"))]], "На сегодня разрешений нет"));
+    document.getElementById("trips").replaceChildren(table(board.trips, [["Выезд", (t) => t.topic], ["Окно", (t) => fmt(t.departAt) + "–" + time(t.returnAt)],
+      ["Сопровождающий", (t) => t.escort], ["Допущены", (t) => `${t.count}: ${t.students.join(", ")}`]], "Утверждённых выездов нет"));
+    const plan = await api("GET", "/post/day-plan");
+    document.getElementById("visits").replaceChildren(plan.length ? el("div", {}, plan.map((b) => el("div", {class: "card"},
+      el("strong", {}, `${b.booking.title} · ${b.venue}`), " ", status(b.booking.status), el("br"),
+      el("small", {}, `${fmt(b.booking.from)}–${time(b.booking.to)} · вход: ${b.booking.entrance || "—"} · маршрут: ${b.booking.route || "—"} · список v${b.listVersion || "—"}`),
+      table(b.guests, [["Гость", (g) => g.name], ["Окно", (g) => time(g.from) + "–" + time(g.to)], ["Одобрен", (g) => g.approved ? "да" : "ждёт одобрения"],
+        ["", (g) => b.booking.status === "approved" ? action("Отметить приход", "POST", "/visits/check-in", {bookingId: b.booking.id, guestEntryId: g.id, listVersion: b.listVersion, checkpointId: cpVal()}, "Гость отмечен") : ""]], "Список гостей не утверждён"),
+      el("form", {"data-api": "POST /visits/check-in", "data-then": "reload", "data-msg": "Гость не из списка: ответственный уведомлён, гость ожидает решения", class: "row"},
+        el("input", {type: "hidden", name: "bookingId", value: b.booking.id}), el("div", {}, el("label", {}, "Гость не из списка"), el("input", {name: "fullName", required: true})),
+        el("button", {class: "secondary"}, "Запросить решение")),
+      table(b.visits, [["Посетитель", (v) => v.name], ["Статус", (v) => status(v.status)],
+        ["", (v) => v.status === "inside" ? action("Ушёл, пропуск сдан", "POST", "/visits/check-out", {visitId: v.id, passReturned: true}, "Уход отмечен") : ""]], "Посетителей ещё не было"))))
+      : el("p", {class: "muted"}, "Сегодня мероприятий в павильоне нет"));
+    S.bindForms(document.getElementById("visits"));
+  } catch (e) { flash(e.message, "err"); }
+}
+const cpVal = () => document.getElementById("cp").value;
+function passBtn(personId, direction, label) {
+  return el("button", {type: "button", class: direction === "in" ? "secondary" : "", onclick: async () => {
+    const paper = document.getElementById("pt").value;
+    try { const r = await api("POST", "/post/passages", {checkpointId: cpVal(), personId, direction,
+        source: paper ? "paper" : "manual", occurredAt: paper ? S.localToIso(paper) : undefined});
+      const d = DEC[r.decision] || [r.decision, ""]; flash(d[0] + (r.reason ? ` (${r.reason})` : ""), d[1] === "err" ? "err" : "ok"); refresh();
+    } catch (e) { flash(e.message, "err"); } }}, label);
+}
+let timer;
+document.getElementById("q").addEventListener("input", (ev) => {
+  clearTimeout(timer); const q = ev.target.value.trim();
+  if (q.length < 2) { document.getElementById("found").replaceChildren(); return; }
+  timer = setTimeout(async () => {
+    const rows = await api("GET", "/post/students?q=" + encodeURIComponent(q));
+    document.getElementById("found").replaceChildren(table(rows, [["Ученик", (s) => s.name], ["Класс", (s) => s.class],
+      ["", (s) => el("div", {class: "actions"}, passBtn(s.id, "out", "Выход"), passBtn(s.id, "in", "Вход"))]], "Не найдено"));
+  }, 250);
+});
+refresh(); setInterval(refresh, 30000);
+{% endblock %}

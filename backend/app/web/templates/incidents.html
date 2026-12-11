@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Инциденты{% endblock %}
+{% block content %}<h1>Инциденты</h1><div class="tabs"><a href="/incidents" class="{{ 'on' if not request.query_params.get('all') }}">Открытые</a><a href="/incidents?all=1" class="{{ 'on' if request.query_params.get('all') }}">Все</a></div><div id="list"></div>{% endblock %}
+{% block js %}
+const all = qs("all") ? "?all=true" : "";
+load("list", async () => table(await api("GET", "/incidents" + all), [
+  ["Открыт", (i) => fmt(i.openedAt)], ["Тип", (i) => i.kindTitle], ["Описание", (i) => link("/incidents/" + i.id, i.title)],
+  ["Статус", (i) => status(i.status)], ["Принят", (i) => fmt(i.ackedAt)], ["Эскалация", (i) => fmt(i.escalatedAt)]], "Открытых инцидентов нет"));
+setInterval(() => location.reload(), 60000);
+{% endblock %}

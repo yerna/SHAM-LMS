@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Урок{% endblock %}
+{% block content %}<p><a href="/teacher">← Мои уроки</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+const MARK = {present: "Был", absent: "Нет", late: "Опоздал", excused: "Уваж."};
+load("card", async () => {
+  const r = await api("GET", `/lessons/${P.lid}/roster`); const L = r.lesson;
+  const box = el("div", {}, el("h1", {}, r.label));
+  if (L.isSubstitution) box.append(el("p", {}, el("span", {class: "badge warn"}, "Замена по данным EduPage")));
+  box.append(table(r.students, [
+    ["Ученик", (s) => [s.name, s.hasPlan ? [" ", link(`/care/${s.id}?context=lesson:${L.id}`, "план помощи")] : ""]],
+    ["Отметка", (s) => s.attendance ? status(s.attendance) : "—"],
+    ["Сверка", (s) => [s.excused ? el("span", {class: "badge"}, "уважительная: разрешение/выезд") : "", s.mismatch ? el("span", {class: "badge warn"}, s.mismatch) : ""]],
+    ["", (s) => L.closedAt ? "" : el("div", {class: "actions"}, Object.entries(MARK).map(([k, v]) =>
+      action(v, "POST", `/lessons/${L.id}/attendance`, {studentId: s.id, status: k, version: s.attendanceVersion}, "Отмечено", k === "present" ? "" : "secondary")))]]));
+  if (!L.closedAt) box.append(el("p", {}, action("Закрыть урок", "POST", `/lessons/${L.id}/close`, {}, "Урок закрыт", "", "Закрыть урок")));
+  box.append(el("form", {class: "card", "data-api": `POST /lessons/${L.id}/tasks`, "data-then": "reload", "data-msg": "Задание добавлено: отсутствующие увидят его"},
+    el("h2", {}, "Задание к уроку"), el("label", {}, "Что сделать"), el("input", {name: "title", required: true}),
+    el("label", {}, "Срок"), el("input", {type: "datetime-local", name: "dueAt", "data-type": "dt"}), el("p", {}, el("button", {}, "Добавить"))));
+  return box;
+});
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Мероприятия{% endblock %}
+{% block content %}<h1>Менторские мероприятия</h1>
+{% if 'mentor' in roles or 'coordinator' in roles %}
+<details class="card"><summary>Запланировать мероприятие</summary>
+<form data-api="POST /events" data-then="/events/{id}" data-msg="Мероприятие создано, приглашения отправлены">
+<div class="row"><div><label>Класс</label><select name="classId" id="cls"></select></div><div><label>Начало</label><input type="datetime-local" name="startsAt" data-type="dt" required></div></div>
+<label>Тема</label><input name="topic" required><label>Цель</label><input name="goal" required><label>Ожидаемый результат</label><input name="expectedResult" required>
+<p><button>Создать</button></p></form></details>{% endif %}
+<div id="list"></div>{% endblock %}
+{% block js %}
+const cls = await api("GET", "/classes"); const sel = document.getElementById("cls");
+if (sel) cls.forEach((c) => sel.append(el("option", {value: c.id}, c.code)));
+const code = Object.fromEntries(cls.map((c) => [c.id, c.code]));
+load("list", async () => table(await api("GET", "/events"), [["Когда", (e) => fmt(e.startsAt)], ["Тема", (e) => link("/events/" + e.id, e.topic)], ["Класс", (e) => code[e.classId]], ["Статус", (e) => status(e.status)]], "Мероприятий нет"));
+{% endblock %}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{{ t('app') }}{% endblock %} · SHAM</title>
+<link rel="stylesheet" href="/static/app.css">
+{% if csrf %}<meta name="csrf" content="{{ csrf }}">{% endif %}
+<script src="/static/app.js" defer></script>
+{% block head %}{% endblock %}</head>
+<body>
+{% if test_mode %}<div class="testbar" role="status" data-now="{{ now.isoformat() }}">{{ t('test_mode') }} · время стенда: {{ now|dt }}</div>{% endif %}
+<header>
+  <a class="brand" href="/">SHAM School</a>
+  {% if actor %}
+  <nav class="main" aria-label="Разделы">
+    {% set r = actor.role_names %}
+    <a href="/">{{ t('home') }}</a>
+        {% if 'guardian' in r %}<a href="/opportunities">{{ t('catalog') }}</a>{% endif %}
+    {% if 'guardian' in r or 'homeroom' in r or 'deputy' in r %}<a href="/permits">{{ t('permits') }}</a>{% endif %}
+    {% if 'student' in r %}<a href="/opportunities">{{ t('catalog') }}</a><a href="/projects">{{ t('projects') }}</a><a href="/portfolio/{{ actor.id }}">{{ t('portfolio') }}</a>{% endif %}
+    {% if 'teacher' in r %}<a href="/teacher">{{ t('lessons') }}</a><a href="/projects">{{ t('projects') }}</a>{% endif %}
+    {% if 'guard' in r or 'duty' in r or 'guard_head' in r %}<a href="/guard">{{ t('post') }}</a>{% endif %}
+    {% if 'guard' in r or 'duty' in r or 'guard_head' in r or 'deputy' in r or 'homeroom' in r or 'pavilion' in r %}<a href="/incidents">{{ t('incidents') }}</a>{% endif %}
+    {% if 'director' in r or 'guard' in r or 'duty' in r or 'homeroom' in r or 'deputy' in r or 'guard_head' in r %}<a href="/presence">{{ t('presence') }}</a>{% endif %}
+    {% if actor.is_staff or 'guardian' in r or 'student' in r %}<a href="/trips">{{ t('trips') }}</a>{% endif %}
+    {% if 'nurse' in r %}<a href="/nurse">{{ t('nurse') }}</a>{% endif %}
+    {% if 'hr' in r or 'guard_head' in r or 'it' in r %}<a href="/hr">{{ t('hr') }}</a>{% endif %}
+    {% if 'mentor' in r or 'career' in r or 'coordinator' in r or 'deputy' in r or 'admin' in r or 'homeroom' in r %}<a href="/staff/applications">{{ t('applications') }}</a><a href="/events">{{ t('events') }}</a>{% endif %}
+    {% if 'coordinator' in r or 'career' in r or 'admin' in r %}<a href="/opportunities/manage">Возможности</a>{% endif %}
+    {% if 'coordinator' in r or 'admin' in r %}<a href="/admin/inbox">{{ t('inbox') }}</a>{% endif %}
+    {% if 'pavilion' in r or 'admin' in r or 'deputy' in r %}<a href="/bookings">{{ t('bookings') }}</a>{% endif %}
+    {% if actor.is_staff %}<a href="/admin/tasks">{{ t('tasks') }}</a><a href="/me/telegram">Telegram</a>{% endif %}
+    {% if 'admin' in r or 'deputy' in r or 'hr' in r or 'it' in r %}<a href="/admin/directory">{{ t('directory') }}</a>{% endif %}
+    {% if 'admin' in r or 'deputy' in r %}<a href="/admin/imports">{{ t('imports') }}</a>{% endif %}
+    {% if 'admin' in r or 'pavilion' in r or 'coordinator' in r %}<a href="/admin/calendars">{{ t('calendar') }}</a>{% endif %}
+    {% if test_mode %}<a href="/admin/test">Тест-стенд</a>{% endif %}
+    <a href="/notifications">{{ t('notifications') }}</a>
+  </nav>
+  <span style="margin-left:auto">{{ actor.person.full_name }} ·
+    <form class="inline" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary" style="padding:.15rem .5rem">{{ t('logout') }}</button></form></span>
+  {% endif %}
+</header>
+<main id="content">
+{% if flash %}<div class="flash ok" role="status">{{ flash }}</div>{% endif %}
+{% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
+{% block content %}{% endblock %}
+{% block scripts %}{% endblock %}
+<script>window.addEventListener("DOMContentLoaded", async () => { const {api, el, fmt, time, status, flash, table, dl, action, load, link, qs} = S;
+const P = {{ (params or {})|tojson }}; const ROLES = {{ (roles or [])|tojson }}; const ME = {{ (me or '')|tojson }}; const CHILDREN = {{ (children or [])|tojson }};
+const has = (...r) => r.some((x) => ROLES.includes(x));
+{% block js %}{% endblock %}
+});</script>
+</main>
+</body></html>

@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Telegram{% endblock %}
+{% block content %}<h1>Telegram-бот SHAM</h1>
+<div class="card"><ol><li>Откройте бота <strong>@{{ settings().telegram_bot_username }}</strong> в Telegram и отправьте <code>/start</code>.</li>
+<li>Бот пришлёт одноразовый код. Введите его ниже — так бот узнает, что это вы.</li>
+<li>После привязки бот присылает ваши задачи и сроки, а команды <code>/tasks</code>, <code>/today</code>, <code>/overdue</code> показывают списки.</li></ol>
+<form data-api="POST /me/telegram" data-then="reload" data-msg="Telegram привязан" class="row"><div><label>Код из бота</label><input name="code" required autocomplete="one-time-code"></div><button>Привязать</button></form></div>
+<p class="muted">Бот не отправляет медицинские сведения, причины заявок и данные учеников. В общие чаты бот ничего не публикует.</p>{% endblock %}

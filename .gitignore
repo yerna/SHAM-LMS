@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.env
+backend/storage/
+storage/
+.pytest_cache/
+*.dump
+*.dump.enc

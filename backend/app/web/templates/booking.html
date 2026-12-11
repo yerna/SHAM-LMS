@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Бронь павильона{% endblock %}
+{% block content %}<p><a href="/bookings">← Бронирования</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+load("card", async () => {
+  const b = await api("GET", "/bookings/" + P.bid); const gl = b.guestList;
+  const box = el("div", {}, el("h1", {}, b.title), el("div", {class: "card"}, dl([["Статус", el("span", {class: "badge"}, b.statusTitle)], ["Вид", b.kind === "external" ? "внешнее" : "внутреннее"],
+    ["Организация", b.organization], ["Основание", b.basis], ["Подготовка", fmt(b.setupFrom)], ["Мероприятие", fmt(b.eventFrom) + "–" + time(b.eventTo)], ["Разбор до", fmt(b.teardownTo)],
+    ["Вход и маршрут", `${b.entrance || "—"} · ${b.route || "—"}`], ["Ученики присутствуют", b.studentsPresent ? "да" : "нет"], ["Через детскую зону", b.crossesChildZone ? (b.escortArranged ? "да, сопровождение организовано" : "да, нужно сопровождение") : "нет"],
+    ["Срок списка гостей", fmt(b.guestListDeadline)], ["Источник", b.source === "calendar" ? "Google Calendar" : "портал"]])));
+  const acts = el("div", {class: "actions"});
+  if (b.status === "draft") acts.append(action("Отправить на согласование", "POST", `/bookings/${b.id}/submit`, {}, "Отправлено"));
+  if (["pending", "suspended"].includes(b.status) && has("pavilion", "admin", "deputy")) acts.append(action("Утвердить", "POST", `/bookings/${b.id}/approve`, {rowVersion: b.rowVersion}, "Бронь утверждена"));
+  if (b.crossesChildZone && !b.escortArranged) acts.append(action("Сопровождение организовано", "PATCH", `/bookings/${b.id}`, {escortArranged: true}, "Сохранено", "secondary"));
+  if (b.status !== "cancelled") acts.append(action("Отменить бронь", "POST", `/bookings/${b.id}/cancel`, {reason: "Отменено ответственным"}, "Бронь отменена", "danger", "Отменить"));
+  box.append(el("p", {}, acts));
+  box.append(el("h2", {}, "Список гостей" + (gl ? ` (версия ${gl.version}${gl.approvedAt ? ", утверждена" : ", ждёт утверждения"}${gl.late ? ", подан с опозданием" : ""})` : "")));
+  if (gl) { box.append(table(gl.entries, [["Гость", (g) => g.fullName], ["Организация", (g) => g.organization], ["Окно", (g) => time(g.windowFrom) + "–" + time(g.windowTo)],
+      ["Одобрен", (g) => g.approved ? "да" : action("Одобрить", "POST", `/guest-entries/${g.id}/approve`, {}, "Гость одобрен", "secondary")]]));
+    if (!gl.approvedAt) box.append(el("p", {}, action("Утвердить список", "POST", `/guest-lists/${gl.id}/approve`, {}, "Список утверждён"))); }
+  box.append(el("form", {class: "card", id: "glf"}, el("h2", {}, "Новая версия списка"), el("label", {}, "ФИО гостей, по одному в строке (можно «ФИО; организация»)"),
+    el("textarea", {name: "guests", rows: 6, required: true}, gl ? gl.entries.map((g) => g.fullName + (g.organization ? "; " + g.organization : "")).join("\n") : ""), el("p", {}, el("button", {}, "Отправить список"))));
+  setTimeout(() => document.getElementById("glf").addEventListener("submit", async (ev) => { ev.preventDefault();
+    const guests = ev.target.guests.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const [n, o] = l.split(";"); return {fullName: n.trim(), organization: o ? o.trim() : null}; });
+    try { await api("POST", `/bookings/${b.id}/guest-lists`, {guests}); location.href = location.pathname + "?msg=" + encodeURIComponent("Список отправлен"); } catch (e) { flash(e.message, "err"); } }));
+  return box;
+});
+{% endblock %}

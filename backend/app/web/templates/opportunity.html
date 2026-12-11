@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Возможность{% endblock %}
+{% block content %}<p><a href="/opportunities">← Каталог</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+const STG = {interest: "Интерес", school_registration: "Школьная регистрация", preparation: "Подготовка", external_submission: "Внешняя подача", participation: "Участие", result: "Итог"};
+load("card", async () => {
+  const o = await api("GET", "/opportunities/" + P.oid); const a = o.application;
+  const box = el("div", {}, el("small", {}, `${o.kindTitle} · ${o.direction}`), el("h1", {}, o.title), el("div", {class: "card"}, dl([
+    ["Организатор", o.organizer], ["Описание", o.description], ["Условия", o.conditions], ["Классы", o.gradeMin ? `${o.gradeMin}–${o.gradeMax}` : "все"],
+    ["Школьный срок", fmt(o.schoolDeadline)], ["Срок организатора", fmt(o.externalDeadline)], ["Источник", o.sourceUrl ? link(o.sourceUrl, o.sourceUrl) : null],
+    ["Форма организатора", o.formUrl ? link(o.formUrl, "открыть") : null], ["Статус", o.status === "closed" ? `приём закрыт ${o.closureNote ? "· " + o.closureNote : ""}` : "открыт"]])));
+  if (has("student")) {
+    const acts = el("div", {class: "actions"});
+    const r = (act, label, cls) => action(label, "POST", `/opportunities/${o.id}/respond`, {action: act}, "Ответ сохранён", cls);
+    if (o.restriction) box.append(el("p", {class: "flash err"}, o.restriction));
+    const open = o.status !== "closed" && !o.restriction && (!o.schoolDeadline || new Date(o.schoolDeadline) > new Date(document.querySelector(".testbar")?.dataset.now || Date.now()));
+    if (!open) box.append(el("p", {class: "muted"}, "Приём заявок через школу закрыт."));
+    else if (!a || ["withdrawn", "declined"].includes(a.status)) { if (o.hasEnrollment) acts.append(r("register", "Участвовать (школьная регистрация)")); acts.append(r("interest", "Интересно", "secondary"), r("decline", "Не участвую", "secondary")); }
+    else { if (a.status === "interest" && o.hasEnrollment) acts.append(r("register", "Зарегистрироваться")); acts.append(r("withdraw", "Отозвать заявку", "danger")); }
+    box.append(el("div", {class: "card"}, el("h2", {}, "Моё участие"), a ? dl([["Статус", status(a.status)], ["Этап", STG[a.stage]], ["Следующий шаг", a.nextAction], ["Срок шага", fmt(a.nextDue)],
+      ["Подано организатору", fmt(a.submittedAt)], ["Результат", [a.resultPlace, a.resultDiploma].filter(Boolean).join(", ")]]) : el("p", {class: "muted"}, "Вы ещё не ответили"), acts));
+    if (o.history) box.append(el("h2", {}, "История"), table(o.history, [["Когда", (h) => fmt(h.at)], ["Этап", (h) => STG[h.stage] || h.stage], ["Действие", (h) => h.action], ["Следующий шаг", (h) => h.nextAction], ["Комментарий", (h) => h.note]]));
+  }
+  if (o.summary) box.append(el("h2", {}, "Сводка по рассылке"), el("div", {class: "card"}, dl(Object.entries(o.summary).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : v]))),
+    el("p", {}, link("/staff/applications?opportunityId=" + o.id, "Заявки учеников по этой возможности")));
+  return box;
+});
+{% endblock %}

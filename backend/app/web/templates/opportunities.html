@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}Конкурсы и объявления{% endblock %}
+{% block content %}<h1>Конкурсы, олимпиады и объявления</h1>
+<div class="tabs" id="tabs"></div>
+<form id="ff" class="row"><div><label for="q">Поиск</label><input id="q" name="q"></div>
+<div><label for="dir">Направление</label><select id="dir" name="direction"><option value="">все</option><option>STEM</option><option>Медиа</option><option>Гуманитарное</option><option>Общее</option></select></div>
+<div><label for="gr">Класс</label><input id="gr" name="grade" type="number" min="1" max="11" style="max-width:90px"></div><div><button>Найти</button></div></form>
+<div id="list"></div>{% endblock %}
+{% block js %}
+const tab = qs("tab") || "all";
+const TABS = {all: "Все", my_class: "Для моего класса", mine: "Мои заявки"};
+document.getElementById("tabs").append(...Object.entries(TABS).map(([k, v]) => el("a", {href: "?tab=" + k, class: k === tab ? "on" : ""}, v)));
+const f = document.getElementById("ff"); ["q", "direction", "grade"].forEach((k) => { if (qs(k)) f[k].value = qs(k); });
+f.addEventListener("submit", (ev) => { ev.preventDefault(); const u = new URLSearchParams({tab}); ["q", "direction", "grade"].forEach((k) => f[k].value && u.set(k, f[k].value)); location.search = u; });
+const u = new URLSearchParams({tab}); ["q", "direction", "grade"].forEach((k) => qs(k) && u.set(k, qs(k)));
+load("list", async () => {
+  const rows = await api("GET", "/opportunities?" + u);
+  if (!rows.length) return el("p", {class: "muted"}, "Ничего не найдено");
+  return el("div", {class: "grid"}, rows.map((o) => el("div", {class: "card"},
+    el("small", {}, `${o.kindTitle} · ${o.direction}`), el("h2", {}, link("/opportunities/" + o.id, o.title)),
+    el("p", {}, o.organizer, o.gradeMin ? ` · ${o.gradeMin}–${o.gradeMax} кл.` : ""),
+    o.schoolDeadline ? el("p", {}, "Школьный срок: ", fmt(o.schoolDeadline)) : null,
+    o.status === "closed" ? el("span", {class: "badge muted"}, "приём закрыт") : null,
+    o.restriction ? el("p", {class: "muted"}, o.restriction) : null,
+    o.application ? el("p", {}, "Моя заявка: ", status(o.application.status), o.responsible ? ` · сопровождает ${o.responsible}` : "") : null)));
+});
+{% endblock %}
