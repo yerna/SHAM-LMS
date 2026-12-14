@@ -1,0 +1,31 @@
+# Бесплатный демо-стенд SHAM на Render (синтетические данные, APP_MODE=test).
+# Базы данных — бесплатные PostgreSQL на Neon (две: основная и медицинская).
+# Пошаговая инструкция: docs/DEPLOY_FREE.md
+services:
+  - type: web
+    name: sham-lms
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: ./start.sh
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_MODE
+        value: test
+      - key: SEED_SYNTHETIC
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      # Адреса баз из Neon: вставьте при создании (Render спросит)
+      - key: DATABASE_URL
+        sync: false
+      - key: CARE_DATABASE_URL
+        sync: false
+      - key: FILE_STORAGE_DIR
+        value: /tmp/sham/files
+      - key: CARE_STORAGE_DIR
+        value: /tmp/sham/care
