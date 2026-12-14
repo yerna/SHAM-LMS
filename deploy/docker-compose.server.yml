@@ -1,0 +1,20 @@
+# Рабочий сервер: автоперезапуск, HTTPS через Caddy, приложение наружу не открыто.
+# Подключается автоматически через COMPOSE_FILE в .env (его пишет scripts/install-server.sh).
+services:
+  db: {restart: unless-stopped}
+  care-db: {restart: unless-stopped}
+  app:
+    restart: unless-stopped
+    ports: !reset []
+  worker: {restart: unless-stopped}
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile.server:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [app]
+
+volumes: {caddy-data: {}, caddy-config: {}}

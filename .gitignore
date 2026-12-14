@@ -6,3 +6,4 @@ storage/
 .pytest_cache/
 *.dump
 *.dump.enc
+deploy/Caddyfile.server

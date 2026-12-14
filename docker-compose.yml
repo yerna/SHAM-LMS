@@ -28,11 +28,11 @@ services:
       CARE_DATABASE_URL: postgresql+psycopg://sham_care:${CARE_POSTGRES_PASSWORD:-sham-care-dev-password}@care-db:5432/sham_care
       FILE_STORAGE_DIR: /data/files
       CARE_STORAGE_DIR: /data/care
-    # Миграции обеих БД; синтетические данные — только при APP_MODE=test и SEED_SYNTHETIC=1
+    # Миграции обеих БД; синтетические данные — только при APP_MODE=test, SEED_SYNTHETIC=1 и пустой базе
     command: >
       sh -c "alembic -c alembic_main.ini upgrade head &&
              alembic -c alembic_care.ini upgrade head &&
-             if [ \"$${SEED_SYNTHETIC:-0}\" = 1 ]; then python -m app.seed; fi"
+             if [ \"$${SEED_SYNTHETIC:-0}\" = 1 ]; then python -m app.seed_if_empty; fi"
     depends_on: {db: {condition: service_healthy}, care-db: {condition: service_healthy}}
 
   app:
