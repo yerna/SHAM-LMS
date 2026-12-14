@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Заявка ученика{% endblock %}
+{% block content %}<p><a href="/staff/applications">← Все заявки</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+const STG = {interest: "Интерес", school_registration: "Школьная регистрация", preparation: "Подготовка", external_submission: "Внешняя подача", participation: "Участие", result: "Итог"};
+load("card", async () => {
+  const a = await api("GET", "/applications/" + P.aid);
+  const staff = has("coordinator", "admin", "deputy") ? await api("GET", "/people?kind=staff") : [];
+  const box = el("div", {}, el("h1", {}, "Заявка ученика"), el("div", {class: "card"}, dl([["Статус", status(a.status)], ["Этап", STG[a.stage]], ["Следующий шаг", a.nextAction], ["Срок", fmt(a.nextDue)],
+    ["Подано организатору", fmt(a.submittedAt)], ["Подтверждение подачи", a.submissionProof], ["Результат", [a.resultPlace, a.resultDiploma, a.resultLink].filter(Boolean).join(", ")]])));
+  if (staff.length) box.append(el("form", {class: "card row", "data-api": `POST /applications/${a.id}/assign`, "data-then": "reload", "data-msg": "Ответственный назначен"},
+    el("input", {type: "hidden", name: "rowVersion", value: a.rowVersion, "data-type": "int"}), el("div", {}, el("label", {}, "Ответственный"), el("select", {name: "responsibleId"}, staff.map((p) => el("option", {value: p.id, selected: p.id === a.responsibleId}, p.name || `${p.lastName} ${p.firstName}`)))), el("button", {}, "Назначить")));
+  box.append(el("form", {class: "card", "data-api": `POST /applications/${a.id}/progress`, "data-then": "reload", "data-msg": "Ход сопровождения записан"}, el("h2", {}, "Записать ход"),
+    el("input", {type: "hidden", name: "rowVersion", value: a.rowVersion, "data-type": "int"}),
+    el("div", {class: "row"}, el("div", {}, el("label", {}, "Этап"), el("select", {name: "stage"}, Object.entries(STG).map(([k, v]) => el("option", {value: k, selected: k === a.stage}, v)))),
+      el("div", {}, el("label", {}, "Следующий шаг"), el("input", {name: "nextAction"})), el("div", {}, el("label", {}, "Срок шага"), el("input", {type: "datetime-local", name: "nextDue", "data-type": "dt"}))),
+    el("div", {class: "row"}, el("div", {}, el("label", {}, "Подано организатору (время)"), el("input", {type: "datetime-local", name: "submittedAt", "data-type": "dt"})), el("div", {}, el("label", {}, "Подтверждение (номер, ссылка)"), el("input", {name: "proof"}))),
+    el("div", {class: "row"}, el("div", {}, el("label", {}, "Место"), el("input", {name: "place"})), el("div", {}, el("label", {}, "Диплом"), el("input", {name: "diploma"})), el("div", {}, el("label", {}, "Ссылка на результат"), el("input", {name: "link"}))),
+    el("label", {}, "Комментарий для ученика"), el("input", {name: "studentNote"}), el("label", {}, "Внутренняя заметка (ученик не видит)"), el("input", {name: "internalNote"}), el("p", {}, el("button", {}, "Сохранить"))));
+  box.append(el("h2", {}, "История"), table(a.history, [["Когда", (h) => fmt(h.at)], ["Действие", (h) => h.action], ["Этап", (h) => STG[h.stage] || h.stage], ["Следующий шаг", (h) => h.nextAction],
+    ["Для ученика", (h) => h.studentNote], ["Внутренняя", (h) => h.internalNote]]));
+  return box;
+});
+{% endblock %}

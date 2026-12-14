@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}Инцидент{% endblock %}
+{% block content %}<p><a href="/incidents">← Инциденты</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+const ACT = {contact_attempt: "Попытка связи", note: "Заметка", search: "Поиск", escalate: "Эскалация", task: "Задача"};
+load("card", async () => {
+  const i = await api("GET", "/incidents/" + P.iid);
+  const box = el("div", {}, el("h1", {}, i.title), el("div", {class: "card"}, dl([["Тип", i.kindTitle], ["Статус", status(i.status)],
+    ["Открыт", fmt(i.openedAt)], ["Уведомление", fmt(i.notifiedAt)], ["Принят", fmt(i.ackedAt)], ["Эскалация", fmt(i.escalatedAt)], ["Закрыт", fmt(i.closedAt)]])));
+  if (i.status !== "closed") {
+    if (!i.ackedAt) box.append(el("p", {}, action("Принять в работу", "POST", `/incidents/${i.id}/ack`, {}, "Инцидент принят")));
+    box.append(el("form", {class: "card", "data-api": `POST /incidents/${i.id}/actions`, "data-then": "reload", "data-msg": "Действие записано"},
+      el("h2", {}, "Записать действие"), el("label", {}, "Действие"), el("select", {name: "action"}, Object.entries(ACT).map(([k, v]) => el("option", {value: k}, v))),
+      el("label", {}, "Комментарий"), el("input", {name: "note", required: true}), el("p", {}, el("button", {}, "Записать"))),
+      el("form", {class: "card", "data-api": `POST /incidents/${i.id}/close`, "data-then": "reload", "data-msg": "Инцидент закрыт"},
+      el("h2", {}, "Закрыть"), el("label", {}, "Основание закрытия (обязательно)"), el("input", {name: "basis", required: true}), el("p", {}, el("button", {class: "danger"}, "Закрыть инцидент"))));
+  }
+  box.append(el("h2", {}, "Журнал действий"), table(i.actions, [["Когда", (a) => fmt(a.at)], ["Действие", (a) => ACT[a.action] || a.action], ["Комментарий", (a) => a.note]], "Действий пока нет"));
+  return box;
+});
+{% endblock %}

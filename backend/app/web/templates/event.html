@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Мероприятие{% endblock %}
+{% block content %}<p><a href="/events">← Мероприятия</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+const GR = {student: "Ученики", teacher: "Учителя", mentor: "Ментор"};
+load("card", async () => {
+  const c = await api("GET", "/events/" + P.eid); const e = c.event; const mentor = e.mentorId === ME;
+  const box = el("div", {}, el("h1", {}, e.topic), el("div", {class: "card"}, dl([["Когда", fmt(e.startsAt)], ["Цель", e.goal], ["Ожидаемый результат", e.expectedResult],
+    ["Фактический результат", e.actualResult], ["Повторная проверка", fmt(e.followupOn)], ["Явка", `${c.attended} из ${c.invited} (${c.rate}%)`]])));
+  box.append(el("h2", {}, "Отзывы"), el("div", {class: "grid"}, Object.entries(c.feedback).map(([g, f]) => el("div", {class: "card"}, el("strong", {}, GR[g]),
+    f.hidden ? el("p", {class: "muted"}, `Отзывов меньше порога анонимности (${f.count})`) : [el("p", {}, `Отзывов: ${f.count}; средняя: ${f.avg ?? "—"}`), el("ul", {}, f.texts.map((t) => el("li", {}, t)))]))));
+  box.append(el("form", {class: "card row", "data-api": `POST /events/${e.id}/feedback`, "data-then": "reload", "data-msg": "Спасибо за отзыв"},
+    el("div", {}, el("label", {}, "Оценка 1–5"), el("input", {type: "number", name: "score", min: 1, max: 5, "data-type": "int", required: true, style: "max-width:90px"})),
+    el("div", {}, el("label", {}, "Комментарий"), el("input", {name: "text"})), el("button", {}, "Оставить отзыв")));
+  if (mentor || has("coordinator", "admin")) {
+    box.append(el("h2", {}, "Явка"), table(c.people, [["Участник", (p) => p.name], ["Был", (p) => p.attended ? "да" : "нет"],
+      ["", (p) => action(p.attended ? "Не был" : "Был", "POST", `/events/${e.id}/attendance`, {personId: p.id, attended: !p.attended}, "Отмечено", "secondary")]]));
+    box.append(el("form", {class: "card", "data-api": `POST /events/${e.id}/report`, "data-then": "reload", "data-msg": "Отчёт сохранён"}, el("h2", {}, "Отчёт"),
+      el("label", {}, "Фактический результат"), el("input", {name: "actualResult", required: true}), el("label", {}, "Дата повторной проверки"), el("input", {type: "date", name: "followupOn"}), el("p", {}, el("button", {}, "Сохранить"))),
+      el("form", {class: "card", "data-api": `POST /events/${e.id}/followup`, "data-then": "reload", "data-msg": "Итог проверки записан"}, el("h2", {}, "Повторная проверка"),
+      el("input", {name: "note", required: true}), el("p", {}, el("button", {}, "Записать"))));
+  }
+  return box;
+});
+{% endblock %}

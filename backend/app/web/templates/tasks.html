@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block title %}Задачи{% endblock %}
+{% block content %}<h1>Административные задачи</h1>
+<div class="tabs" id="tabs"></div>
+{% if 'admin' in roles or 'coordinator' in roles or 'deputy' in roles or 'director' in roles %}
+<details class="card"><summary>Новая задача</summary><form data-api="POST /admin/tasks" data-then="reload" data-msg="Задача создана, исполнитель уведомлён">
+<div class="row"><div><label>Короткое название</label><input name="title" maxlength="120" required></div><div><label>Исполнитель</label><select name="assigneeId" class="staff"></select></div>
+<div><label>Срок</label><input type="datetime-local" name="dueAt" data-type="dt"></div><div><label>Приоритет</label><select name="priority"><option value="normal">обычный</option><option value="high">высокий</option><option value="low">низкий</option></select></div></div>
+<label>Описание</label><textarea name="description"></textarea><p><button>Создать</button></p></form></details>{% endif %}
+<div id="list"></div>{% endblock %}
+{% block js %}
+const ST = {new: "Новая", in_progress: "В работе", waiting: "Ожидает решения", done: "Выполнена", cancelled: "Отменена"};
+const f = qs("f") || "mine";
+const TABS = {mine: "Мои", all: "Все", overdue: "Просроченные"};
+document.getElementById("tabs").append(...Object.entries(TABS).map(([k, v]) => el("a", {href: "?f=" + k, class: f === k ? "on" : ""}, v)));
+const staff = document.querySelector("select.staff"); if (staff) (await api("GET", "/people?kind=staff")).forEach((p) => staff.append(el("option", {value: p.id}, p.name || `${p.lastName} ${p.firstName}`)));
+const q = f === "mine" ? "?assignee=" + ME : f === "overdue" ? "?overdue=true" : "";
+load("list", async () => table(await api("GET", "/admin/tasks" + q), [["№", (t) => t.number], ["Задача", (t) => [t.title, t.description ? el("br") : "", t.description ? el("small", {}, t.description) : ""]],
+  ["Исполнитель", (t) => t.assignee], ["Срок", (t) => [fmt(t.dueAt), t.overdue ? [" ", el("span", {class: "badge err"}, "просрочена")] : ""]], ["Приоритет", (t) => t.priority],
+  ["Статус", (t) => el("select", {"aria-label": "Статус задачи " + t.number, onchange: async (ev) => { try { await api("PATCH", `/admin/tasks/${t.id}`, {rowVersion: t.rowVersion, status: ev.target.value}); location.href = "?f=" + f + "&msg=" + encodeURIComponent("Статус изменён"); } catch (e) { flash(e.message, "err"); } }},
+    Object.entries(ST).map(([k, v]) => el("option", {value: k, selected: k === t.status}, v)))],
+  ["Результат", (t) => t.result || ""]], "Задач нет"));
+{% endblock %}

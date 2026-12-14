@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Павильон{% endblock %}
+{% block content %}<h1>Павильон: бронирования</h1>
+<details class="card"><summary>Новая бронь</summary><form id="bf">
+<div class="row"><div><label>Площадка</label><select name="venueId" id="venue"></select></div><div><label>Название</label><input name="title" required></div>
+<div><label>Вид</label><select name="kind"><option value="internal">внутреннее</option><option value="external">внешнее</option></select></div></div>
+<div class="row"><div><label>Организация</label><input name="organization"></div><div><label>Основание (договор, письмо)</label><input name="basis"></div></div>
+<div class="row"><div><label>Подготовка с</label><input type="datetime-local" name="setupFrom" data-type="dt"></div><div><label>Начало</label><input type="datetime-local" name="eventFrom" data-type="dt" required></div>
+<div><label>Окончание</label><input type="datetime-local" name="eventTo" data-type="dt" required></div><div><label>Разбор до</label><input type="datetime-local" name="teardownTo" data-type="dt"></div></div>
+<div class="row"><div><label>Вход</label><input name="entrance"></div><div><label>Маршрут гостей</label><input name="route"></div><div><label>Срок списка гостей</label><input type="datetime-local" name="guestListDeadline" data-type="dt"></div></div>
+<label><input type="checkbox" name="studentsPresent" data-type="bool" value="true"> На мероприятии будут ученики</label>
+<label><input type="checkbox" name="crossesChildZone" data-type="bool" value="true"> Маршрут проходит через детскую зону</label>
+<input type="hidden" name="hostStaffId" value="{{ me }}">
+<p><button>Создать и отправить на согласование</button></p></form></details>
+<div id="list"></div>{% endblock %}
+{% block js %}
+const v = await api("GET", "/venues"); v.forEach((x) => document.getElementById("venue").append(el("option", {value: x.id}, x.name)));
+document.getElementById("bf").addEventListener("submit", async (ev) => { ev.preventDefault();
+  let b; try { b = await api("POST", "/bookings", S.formData(ev.target)); } catch (e) { flash(e.message, "err"); return; }
+  try { await api("POST", `/bookings/${b.id}/submit`, {}); location.href = `/bookings/${b.id}?msg=` + encodeURIComponent("Бронь отправлена на согласование"); }
+  catch (e) { location.href = `/bookings/${b.id}?err=` + encodeURIComponent("Черновик сохранён, но не отправлен: " + e.message); } });
+load("list", async () => table(await api("GET", "/bookings"), [["Мероприятие", (b) => link("/bookings/" + b.id, b.title)], ["Когда", (b) => fmt(b.eventFrom) + "–" + time(b.eventTo)],
+  ["Занято (с подготовкой)", (b) => time(b.setupFrom) + "–" + time(b.teardownTo)], ["Источник", (b) => b.source === "calendar" ? "Google Calendar" : "портал"], ["Статус", (b) => el("span", {class: "badge"}, b.statusTitle)]], "Броней нет"));
+{% endblock %}

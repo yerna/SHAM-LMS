@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block title %}Выезды{% endblock %}
+{% block content %}<h1>Выезды и съёмки</h1>
+{% if 'teacher' in roles or 'mentor' in roles or 'coordinator' in roles %}
+<details class="card"><summary>Новая заявка на выезд</summary>
+<form id="tf">
+<div class="row"><div><label>Тема</label><input name="topic" required></div><div><label>Цель</label><input name="goal" required></div></div>
+<label>Сцены и содержание</label><textarea name="scenes"></textarea>
+<div class="row"><div><label>Аудитория</label><input name="audience"></div>
+<div><label>Взрослый контент</label><select name="adultContent"><option value="no">нет</option><option value="needs_review">требует оценки</option><option value="yes">да</option></select></div>
+<div><label>Ссылка на сценарий</label><input name="scriptUrl" type="url"></div></div>
+<div class="row"><div><label>Место</label><input name="location" required></div><div><label>Транспорт</label><input name="transport"></div><div><label>Точка сбора</label><input name="meetingPoint"></div></div>
+<div class="row"><div><label>Выезд</label><input type="datetime-local" name="departAt" data-type="dt" required></div><div><label>Возвращение</label><input type="datetime-local" name="returnAt" data-type="dt" required></div></div>
+<label>Расписание</label><textarea name="schedule"></textarea>
+<div class="row"><div><label>Передача ребёнка (откуда и кому)</label><input name="handover"></div><div><label>Контакты организатора</label><input name="organizerContacts"></div></div>
+<div class="row"><div><label>Сопровождающий</label><select name="escortId" class="staff" required></select></div><div><label>Второй сопровождающий</label><select name="deputyEscortId" class="staff" required></select></div></div>
+<fieldset><legend>Участники</legend><label>Класс</label><select id="cls"><option value="">—</option></select><div id="studs"></div></fieldset>
+<p><button>Создать и отправить на согласование</button></p></form></details>
+{% endif %}
+<div id="list"></div>{% endblock %}
+{% block js %}
+load("list", async () => table(await api("GET", "/trips"), [
+  ["Тема", (t) => link("/trips/" + t.id, t.current.topic)], ["Место", (t) => t.current.location],
+  ["Когда", (t) => fmt(t.current.departAt) + "–" + time(t.current.returnAt)], ["Версия", (t) => t.currentVersion],
+  ["Статус", (t) => status(t.status)], ["Участники", (t) => t.roster.counts ? Object.values(t.roster.counts).reduce((a, b) => a + b, 0) : t.roster.rows.map((r) => r.name).join(", ")]], "Выездов нет"));
+const tf = document.getElementById("tf");
+if (tf) {
+  const staff = await api("GET", "/people?kind=staff");
+  tf.querySelectorAll("select.staff").forEach((s) => staff.forEach((p) => s.append(el("option", {value: p.id, selected: p.id === ME && s.name === "escortId"}, p.name || `${p.lastName} ${p.firstName}`))));
+  const cls = await api("GET", "/classes"); const sel = document.getElementById("cls");
+  cls.forEach((c) => sel.append(el("option", {value: c.id}, c.code)));
+  sel.onchange = async () => { const st = await api("GET", "/people?kind=student&classId=" + sel.value);
+    document.getElementById("studs").replaceChildren(...st.map((p) => el("label", {}, el("input", {type: "checkbox", name: "participants", value: p.id, "data-list": "1", checked: true}), " ", p.name || `${p.lastName} ${p.firstName}`))); };
+  tf.addEventListener("submit", async (ev) => { ev.preventDefault();
+    let t; try { t = await api("POST", "/trips", S.formData(tf)); } catch (e) { flash(e.message, "err"); return; }
+    try { await api("POST", `/trips/${t.id}/submit`, {}); location.href = `/trips/${t.id}?msg=` + encodeURIComponent("Заявка отправлена на согласование; родителям придёт запрос согласия после утверждения"); }
+    catch (e) { location.href = `/trips/${t.id}?err=` + encodeURIComponent("Черновик сохранён, но не отправлен: " + e.message); } });
+}
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Портфолио{% endblock %}
+{% block content %}<h1>Портфолио</h1><div id="card"></div>{% endblock %}
+{% block js %}
+load("card", async () => {
+  const d = await api("GET", "/portfolio/" + P.sid);
+  const box = el("div", {});
+  box.append(table(d.entries, [["Проект", (e) => e.project], ["Работа", (e) => e.submission], ["Роль", (e) => e.role], ["Год", (e) => e.year],
+    ["Версия", (e) => (e.shownVersion ? "v" + e.shownVersion : "—") + (e.compareVersion ? ` (сравнение с v${e.compareVersion})` : "")],
+    ["Оценки по критериям", (e) => e.scores.map((s) => `${s.criterion}: ${s.points}/${s.scale}${s.isGroup ? " (групповая)" : ""}`).join("; ")],
+    ["Рефлексия", (e) => e.reflection], ["Файл", (e) => e.fileId ? [link(`/api/v1/files/${e.fileId}`, "открыть"), e.archive === "archived" ? " (архив)" : ""] : (e.url ? link(e.url, "ссылка") : "—")],
+    ["Для семьи", (e) => e.familyApproved ? "показано" : (has("teacher", "homeroom") ? action("Разрешить показ семье", "POST", `/portfolio/${e.entryId}/approve`, {}, "Показ семье разрешён", "secondary") : "на проверке")]], "Работ в портфолио пока нет"));
+  if (d.progress.length) box.append(el("h2", {}, "Прогресс по критериям"), table(d.progress, [["Критерий", (s) => `${s.criterion} (шкала v${s.scaleVersion}, 0–${s.scale})`],
+    ["Наблюдения", (s) => s.points.map((p) => `${fmt(p.at, false)}: ${p.points} (${p.work} v${p.version})`).join(" → ")], ["", (s) => s.note]]));
+  return box;
+});
+{% endblock %}

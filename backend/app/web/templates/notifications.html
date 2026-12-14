@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}{{ t('notifications') }}{% endblock %}
+{% block content %}<h1>Уведомления</h1><div id="list"></div>{% endblock %}
+{% block js %}
+load("list", async () => table(await api("GET", "/notifications"), [
+  ["Когда", (n) => fmt(n.createdAt)], ["Раздел", (n) => n.category || n.kind],
+  ["Сообщение", (n) => n.link ? link(n.link, n.title || n.text) : (n.title || n.text)],
+  ["", (n) => n.readAt ? el("span", {class: "muted"}, "прочитано") : action("Прочитано", "POST", `/notifications/${n.id}/read`, {}, "Отмечено", "secondary")]
+], "Новых уведомлений нет"));
+{% endblock %}

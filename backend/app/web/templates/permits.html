@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}Разрешения{% endblock %}
+{% block content %}
+<h1>Разрешения на выход</h1>
+{% if 'guardian' in roles %}
+<section class="card"><h2>Новая заявка</h2>
+<form id="pf" data-api="POST /permits" data-then="/permits/{id}" data-msg="Заявка отправлена классному руководителю">
+<div class="row">
+ <div><label for="sid">Ребёнок</label><select id="sid" name="studentId" required>{% for c in children %}<option value="{{ c.id }}">{{ c.name }} · {{ c.class }}</option>{% endfor %}</select></div>
+ <div><label for="ty">Тип</label><select id="ty" name="type"><option value="temporary_exit">Временный выход с возвратом</option><option value="leave_for_day">Уход до конца дня</option><option value="late_entry">Согласованный поздний вход</option></select></div>
+</div>
+<div class="row"><div><label for="fr">С</label><input id="fr" type="datetime-local" name="from" data-type="dt" required></div>
+<div><label for="un">До</label><input id="un" type="datetime-local" name="until" data-type="dt" required></div></div>
+<label for="rs">Причина (видят только классный руководитель и завуч)</label><input id="rs" name="reason" required>
+<div class="row"><div><label for="pm">Кто забирает</label><select id="pm" name="pickupMode"><option value="self">Ребёнок выходит сам</option><option value="person">Забирает взрослый</option></select></div>
+<div><label for="pn">ФИО забирающего</label><input id="pn" name="pickupName"></div>
+<div><label for="pc">Телефон забирающего</label><input id="pc" name="pickupContact"></div></div>
+<div id="preview" class="muted" aria-live="polite"></div>
+<p><button type="button" class="secondary" id="pv">Проверить уроки</button> <button type="submit">Отправить</button></p>
+</form></section>
+{% endif %}
+<h2>{% if 'guardian' in roles %}Мои заявки{% else %}Заявки на согласовании и действующие{% endif %}</h2>
+<div id="list"></div>
+{% endblock %}
+{% block js %}
+const pf = document.getElementById("pf");
+if (pf) {
+  const pre = qs("new"); if (pre) pf.studentId.value = pre;
+  document.getElementById("pv").onclick = async () => {
+    try { const r = await api("POST", "/permits/preview", S.formData(pf));
+      document.getElementById("preview").replaceChildren(el("p", {}, `Длительность: ${r.durationMinutes} мин. Пропускаемые уроки: `,
+        r.missedLessons.length ? r.missedLessons.join("; ") : "нет"));
+    } catch (e) { flash(e.message, "err"); }
+  };
+}
+load("list", async () => table(await api("GET", "/permits"), [
+  ["Ученик", (p) => link("/permits/" + p.id, p.student)], ["Тип", (p) => p.typeTitle],
+  ["Период", (p) => fmt(p.current.validFrom) + " – " + time(p.current.validUntil)],
+  ["Кто забирает", (p) => p.current.pickupMode === "self" ? "сам" : p.current.pickupName],
+  ["Статус", (p) => el("span", {class: "badge"}, p.statusTitle)], ["Версия", (p) => p.currentVersion],
+], "Заявок нет"));
+{% endblock %}

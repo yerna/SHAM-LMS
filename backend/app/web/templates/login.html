@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block title %}{{ t('login') }}{% endblock %}
+{% block content %}
+<div class="split">
+<section class="card" aria-labelledby="h-staff">
+  <h1 id="h-staff">Вход в портал SHAM School</h1>
+  <h2>Сотрудники и ученики</h2>
+  {% if oidc %}<a class="btn" href="/auth/oidc/start?next={{ next|urlencode }}">Войти через школьный аккаунт</a>
+  <p class="muted">Вход через школьного провайдера с многофакторной аутентификацией.</p>
+  {% else %}<p class="muted">Школьный вход (OIDC) не настроен: заполните OIDC_ISSUER, OIDC_CLIENT_ID и OIDC_CLIENT_SECRET.</p>{% endif %}
+  <h2>Родители и представители</h2>
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="login">Логин</label><input id="login" name="login" autocomplete="username" required>
+    <label for="password">Пароль</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p><button>Войти</button> <a href="/recovery">Забыли пароль?</a></p>
+  </form>
+  <p class="muted">Учётную запись родителя создаёт школа: ссылка-приглашение приходит после проверки связи с ребёнком.</p>
+</section>
+{% if users %}
+<section class="card" aria-labelledby="h-test">
+  <h2 id="h-test">Тестовый режим: войти как синтетический пользователь</h2>
+  <p class="muted">Доступно только при APP_MODE=test. Пароль синтетических родителей: <code>Parent-2026!</code> (логины parent01…parent30).</p>
+  {% for group in ['Сотрудники', 'Представители', 'Ученики'] %}
+  <h3>{{ group }}</h3>
+  <div class="table-wrap"><table><tbody>
+  {% for u in users if u.group == group %}
+    <tr><td>{{ u.name }}</td><td class="muted">{{ u.roles }}</td><td>
+      <form class="inline" method="post" action="/login/test"><input type="hidden" name="personId" value="{{ u.id }}">
+      <input type="hidden" name="next" value="{{ next }}"><button class="secondary">Войти</button></form></td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% endfor %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

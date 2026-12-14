@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Разобрать{% endblock %}
+{% block content %}<h1>Входящие из Telegram</h1>
+<p class="muted">Сообщения из подключённых групп и каналов. Бот не публикует ничего в общие чаты; ссылку на сообщение можно добавить вручную.</p>
+<form class="card row" data-api="POST /admin/inbox/link" data-then="reload" data-msg="Добавлено во входящие"><div><label>Ссылка на сообщение t.me</label><input name="url" required></div><div><label>Текст</label><input name="text" required></div><button>Добавить</button></form>
+<div id="list"></div>{% endblock %}
+{% block js %}
+const staff = await api("GET", "/people?kind=staff");
+const STS = {new: "новое", task: "задача", event: "мероприятие", linked: "связано", dismissed: "отклонено"};
+load("list", async () => table(await api("GET", "/admin/inbox"), [["Получено", (i) => fmt(i.createdAt)], ["Текст", (i) => [i.text, i.possibleDuplicateOf ? [" ", el("span", {class: "badge warn"}, "возможный дубль")] : ""]],
+  ["Источник", (i) => i.sourceLink ? link(i.sourceLink, "сообщение") : "—"], ["Статус", (i) => STS[i.status] || i.status],
+  ["", (i) => i.status !== "new" ? "" : el("div", {}, el("form", {"data-api": `POST /admin/inbox/${i.id}/process`, "data-then": "reload", "data-msg": "Создана задача", class: "row"},
+      el("input", {type: "hidden", name: "action", value: "task"}), el("input", {name: "title", value: i.text.slice(0, 120), required: true}),
+      el("select", {name: "assigneeId"}, staff.map((p) => el("option", {value: p.id}, p.name || p.lastName))), el("input", {type: "datetime-local", name: "dueAt", "data-type": "dt"}), el("button", {}, "Задача")),
+    el("form", {"data-api": `POST /admin/inbox/${i.id}/process`, "data-then": "reload", "data-msg": "Создан черновик мероприятия", class: "row"},
+      el("input", {type: "hidden", name: "action", value: "event"}), el("input", {type: "hidden", name: "title", value: i.text.slice(0, 200)}), el("input", {type: "datetime-local", name: "startsAt", "data-type": "dt", required: true}), el("button", {class: "secondary"}, "Мероприятие")),
+    action("Отклонить", "POST", `/admin/inbox/${i.id}/process`, {action: "dismiss"}, "Отклонено", "secondary"))]], "Входящих нет"));
+{% endblock %}

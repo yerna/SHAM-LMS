@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}Импорт{% endblock %}
+{% block content %}<h1>Импорт данных</h1>
+<p class="muted">Мастер: загрузка → сопоставление столбцов → предпросмотр изменений и ошибок → применение одним пакетом. Ошибочный пакет не применяется частично; применённый можно откатить, если записи не изменены позже. Расписание и замены — односторонний импорт из EduPage (CSV, XLSX или XML aSc).</p>
+<form id="uf" class="card" enctype="multipart/form-data">
+<div class="row"><div><label>Профиль</label><select name="profile"><option value="directory">Справочник: ученики, сотрудники, связи, ID систем</option><option value="edupage_timetable">EduPage: расписание</option><option value="edupage_substitutions">EduPage: замены</option><option value="opportunities">Каталог возможностей</option></select></div>
+<div><label>Файл</label><input type="file" name="file" required accept=".csv,.xlsx,.xml"></div></div>
+<details><summary>Параметры файла</summary><div class="row"><div><label>Разделитель</label><input name="delimiter" style="max-width:80px"></div><div><label>Кодировка</label><input name="encoding" placeholder="utf-8 / cp1251" style="max-width:140px"></div>
+<div><label>Лист XLSX</label><input name="sheet"></div><div><label>Строка заголовка</label><input name="headerRow" type="number" value="1" style="max-width:80px"></div></div>
+<label>Сопоставление столбцов (JSON: {"столбец файла": "поле"})</label><input name="mapping">
+<label>Метаданные выгрузки (JSON, для замен: {"exportedAt": "2026-12-16T07:00:00+05:00"})</label><input name="meta"></details>
+<p><button>Загрузить и показать предпросмотр</button></p></form>
+<div id="batch"></div>{% endblock %}
+{% block js %}
+const ACT = {add: "добавить", update: "изменить", skip: "без изменений", conflict: "требует решения", cancel: "отменить"};
+async function show(id) { load("batch", async () => {
+  const b = await api("GET", "/imports/" + id);
+  history.replaceState(null, "", "?batch=" + b.id);
+  const box = el("div", {class: "card"}, el("h2", {}, `Пакет: ${b.profile}`), dl([["Статус", status(b.status)], ["Сводка", Object.entries(b.summary || {}).map(([k, n]) => `${ACT[k] || k}: ${n}`).join(", ")],
+    ["Столбцы файла", (b.headers || []).join(", ")], ["Сопоставление", JSON.stringify(b.mapping)], ["Контрольная сумма", b.sha256], b.rejectReason ? ["Причина отказа", b.rejectReason] : null]));
+  if (b.errors && b.errors.length) box.append(el("h3", {}, "Ошибки (пакет не будет применён)"), table(b.errors, [["Строка", (e) => e.row], ["Поле", (e) => e.field], ["Ошибка", (e) => e.error]]));
+  box.append(el("h3", {}, "Изменения"), table(b.changes, [["Строка", (c) => c.row], ["Действие", (c) => ACT[c.action] || c.action], ["Тип", (c) => c.type], ["Ключ", (c) => c.key],
+    ["Подробности", (c) => c.reason || (c.diff ? JSON.stringify(c.diff) : "")],
+    ["Решение", (c) => c.candidates ? el("select", {class: "res", "data-row": c.row}, el("option", {value: ""}, "—"), el("option", {value: "new"}, "новая запись"), c.candidates.map((x) => el("option", {value: "match:" + x.id}, `тот же: ${x.name} ${x.class || ""} ${x.birthDate || ""}`))) : ""]], "Изменений нет"));
+  const acts = el("div", {class: "actions"});
+  if (b.status === "previewed") {
+    if (b.changes.some((c) => c.candidates)) acts.append(el("button", {type: "button", class: "secondary", onclick: async () => {
+      const res = {}; document.querySelectorAll("select.res").forEach((s) => s.value && (res[s.dataset.row] = s.value));
+      try { await api("POST", `/imports/${b.id}/resolve`, {resolutions: res}); show(b.id); } catch (e) { flash(e.message, "err"); } }}, "Применить решения и пересчитать"));
+    acts.append(action("Применить пакет", "POST", `/imports/${b.id}/commit`, {previewHash: b.previewHash}, "Пакет применён", "", "Применить"));
+  }
+  if (b.status === "committed") acts.append(action("Откатить пакет", "POST", `/imports/${b.id}/rollback`, {}, "Пакет откатан", "danger", "Откатить"));
+  box.append(el("p", {}, acts)); return box; }); }
+document.getElementById("uf").addEventListener("submit", async (ev) => { ev.preventDefault(); const f = new FormData(ev.target);
+  for (const k of ["delimiter", "encoding", "sheet", "mapping", "meta"]) if (!f.get(k)) f.delete(k);
+  try { const b = await api("POST", "/imports/preview", f); show(b.id); } catch (e) { flash(e.message, "err"); } });
+if (qs("batch")) show(qs("batch"));
+{% endblock %}

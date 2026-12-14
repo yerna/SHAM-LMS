@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block title %}{{ t('home') }}{% endblock %}
+{% block content %}
+<h1>Здравствуйте, {{ actor.person.first_name }}</h1>
+{% set r = roles %}
+{% if children %}
+<h2>Мои дети</h2>
+<div class="grid">{% for c in children %}<div class="card"><strong>{{ c.name }}</strong> <span class="muted">{{ c.class }}</span>
+<p class="actions"><a class="btn" href="/permits?new={{ c.id }}">Разрешение на выход</a>
+<a class="btn secondary" href="/trips">Выезды и согласия</a>
+<a class="btn secondary" href="/portfolio/{{ c.id }}">Портфолио</a>
+<a class="btn secondary" href="/opportunities?student={{ c.id }}">Конкурсы</a></p></div>{% endfor %}</div>
+{% endif %}
+<h2>Рабочие разделы</h2>
+<div class="grid">
+{% macro tile(href, title, text) %}<a class="card stat" href="{{ href }}"><strong>{{ title }}</strong><br><small>{{ text }}</small></a>{% endmacro %}
+{% if 'student' in r %}{{ tile('/opportunities', 'Конкурсы и объявления', 'Каталог, регистрация, мои заявки') }}{{ tile('/projects', 'Проекты', 'Этапы, сдача работ, отзывы') }}{{ tile('/portfolio/' ~ me, 'Портфолио', 'Работы и прогресс') }}{{ tile('/trips', 'Выезды', 'Мои выезды') }}{% endif %}
+{% if 'guard' in r or 'duty' in r or 'guard_head' in r %}{{ tile('/guard', 'Пост охраны', 'Разрешения, ручная отметка, посетители') }}{% endif %}
+{% if 'teacher' in r or 'homeroom' in r %}{{ tile('/teacher', 'Мои уроки', 'Посещаемость, замены, задания, планы помощи') }}{% endif %}
+{% if 'homeroom' in r or 'deputy' in r %}{{ tile('/permits', 'Разрешения на выход', 'Согласование заявок родителей') }}{% endif %}
+{% if 'director' in r or 'deputy' in r or 'guard' in r or 'duty' in r or 'homeroom' in r %}{{ tile('/presence', 'Присутствие', 'Кто на территории сейчас') }}{% endif %}
+{% if 'nurse' in r %}{{ tile('/nurse', 'Планы помощи', 'Проверка документов, публикация, задачи') }}{% endif %}
+{% if 'hr' in r or 'guard_head' in r or 'it' in r %}{{ tile('/hr', 'Кадры и допуски', 'Увольнения и отзыв доступа СКУД') }}{% endif %}
+{% if 'coordinator' in r or 'career' in r or 'mentor' in r or 'deputy' in r %}{{ tile('/staff/applications', 'Сопровождение заявок', 'Ученики в конкурсах и олимпиадах') }}{{ tile('/events', 'Мероприятия', 'Менторские встречи, отчёты, отзывы') }}{% endif %}
+{% if 'coordinator' in r or 'career' in r or 'admin' in r %}{{ tile('/opportunities/manage', 'Каталог возможностей', 'Публикация, рассылка, итоги') }}{% endif %}
+{% if 'pavilion' in r or 'admin' in r %}{{ tile('/bookings', 'Павильон', 'Бронирования, гости, календарь') }}{% endif %}
+{% if 'admin' in r or 'deputy' in r %}{{ tile('/admin/imports', 'Импорт', 'Справочник, расписание и замены EduPage') }}{{ tile('/admin/directory', 'Справочник', 'Люди, роли, связи с детьми') }}{% endif %}
+{% if actor.is_staff %}{{ tile('/trips', 'Выезды', 'Заявки, согласия, контроль группы') }}{{ tile('/incidents', 'Инциденты', 'Тревоги и эскалации') }}{{ tile('/admin/tasks', 'Задачи', 'Поручения и Telegram') }}{% endif %}
+{{ tile('/notifications', 'Уведомления', 'Все события по вашим задачам') }}
+{% if test_mode %}{{ tile('/admin/test', 'Тест-стенд', 'Часы, имитатор СКУД, Telegram, календарь') }}{% endif %}
+</div>
+{% endblock %}

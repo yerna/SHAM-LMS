@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Документ врача{% endblock %}
+{% block content %}<div class="card"><h1>Загрузка медицинского документа</h1>
+{% if done %}<p>Документ принят и передан медсестре школы на проверку. Ссылка больше не действует.</p>
+{% else %}
+<p class="muted">Ссылка одноразовая. Введите код проверки, полученный от школы отдельным каналом, и номер лицензии.</p>
+<form method="post" action="/doctor/{{ token }}" enctype="multipart/form-data">
+<div class="row"><div><label for="code">Код проверки</label><input id="code" name="code" required autocomplete="one-time-code"></div>
+<div><label for="lic">Номер лицензии</label><input id="lic" name="license" required></div></div>
+<div class="row"><div><label for="dd">Дата документа</label><input id="dd" type="date" name="documentDate" required></div>
+<div><label for="rd">Пересмотреть до</label><input id="rd" type="date" name="reviewDue" required></div></div>
+<label for="signs">Какие признаки требуют действий</label><textarea id="signs" name="signs" required></textarea>
+<label for="act">Что делать и кого вызвать</label><textarea id="act" name="actions" required></textarea>
+<label for="sup">Где лежат принадлежности</label><input id="sup" name="suppliesLocation" required>
+<label for="ap">Кто может помогать</label><input id="ap" name="authorizedPersons" required>
+<label for="ec">Экстренные контакты</label><input id="ec" name="emergencyContacts" required>
+<label for="f">Файл документа (PDF или изображение)</label><input id="f" type="file" name="file" required accept=".pdf,image/*">
+<p><button>Отправить медсестре</button></p></form>{% endif %}</div>{% endblock %}

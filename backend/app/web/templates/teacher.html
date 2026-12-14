@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Мои уроки{% endblock %}
+{% block content %}<h1>Мои уроки</h1>
+<div class="row"><div><label for="day">День</label><input type="date" id="day"></div></div>
+<p class="muted">Расписание и замены приходят из EduPage (односторонний импорт). Замена видна новому учителю и снимается с прежнего.</p>
+<div id="list"></div>{% endblock %}
+{% block js %}
+const day = document.getElementById("day");
+day.value = qs("day") || new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+day.onchange = () => { location.search = "?day=" + day.value; };
+load("list", async () => table(await api("GET", "/lessons?day=" + day.value), [
+  ["Урок", (l) => link("/teacher/lessons/" + l.id, l.label)], ["Время", (l) => time(l.startsAt) + "–" + time(l.endsAt)],
+  ["Замена", (l) => l.isSubstitution ? el("span", {class: "badge warn"}, "замена") : ""], ["Статус", (l) => l.closedAt ? "закрыт" : status(l.status)]], "Уроков нет"));
+{% endblock %}

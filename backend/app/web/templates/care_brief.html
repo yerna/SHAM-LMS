@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}План помощи{% endblock %}
+{% block content %}<p><a href="javascript:history.back()">← Назад</a></p><div id="card"></div>
+<p class="muted">Каждое открытие записывается в журнал доступа медицинского контура. Не копируйте сведения в другие системы.</p>{% endblock %}
+{% block js %}
+const ctx = qs("context") || "";
+load("card", async () => {
+  const b = await api("GET", `/care/briefs/${P.sid}` + (ctx ? "?context=" + encodeURIComponent(ctx) : ""));
+  const box = el("div", {}, el("h1", {}, "Краткая инструкция: " + b.student),
+    b.expired ? el("div", {class: "flash err", role: "alert"}, "Срок пересмотра истёк: уточните у медсестры актуальность инструкции") : null,
+    el("div", {class: "card"}, dl([["Версия", b.version], ["Признаки, требующие действий", b.signs], ["Что делать", b.actions],
+      ["Где принадлежности", b.suppliesLocation], ["Кто может помогать", b.authorizedPersons], ["Экстренные контакты", b.emergencyContacts],
+      ["Медсестра", b.nurseContact], ["Пересмотр до", fmt(b.reviewDue)], b.diagnosis ? ["Диагноз (вам разрешён доступ)", b.diagnosis] : null])));
+  if (ctx) box.append(el("div", {class: "card"}, el("h2", {}, "Ознакомление"),
+    b.acknowledged ? el("p", {}, "Отмечено: инструкцию прочитал(а); принадлежности: ", b.suppliesStatus === "ok" ? "проверены" : "не найдены") : null,
+    el("div", {class: "actions"},
+      action("Прочитал(а), принадлежности на месте", "POST", `/care/briefs/${P.sid}/ack`, {context: ctx, read: true, supplies: "ok"}, "Ознакомление записано"),
+      action("Принадлежности не найдены", "POST", `/care/briefs/${P.sid}/ack`, {context: ctx, read: true, supplies: "not_found"}, "Медсестра и дежурный уведомлены", "danger"))));
+  return box;
+});
+{% endblock %}

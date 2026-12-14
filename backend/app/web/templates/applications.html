@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Сопровождение заявок{% endblock %}
+{% block content %}<h1>Сопровождение учеников</h1><div id="list"></div>{% endblock %}
+{% block js %}
+const STG = {interest: "Интерес", school_registration: "Школьная регистрация", preparation: "Подготовка", external_submission: "Внешняя подача", participation: "Участие", result: "Итог"};
+const u = new URLSearchParams(); ["opportunityId", "studentId"].forEach((k) => qs(k) && u.set(k, qs(k)));
+load("list", async () => table(await api("GET", "/applications?" + u), [
+  ["Ученик", (a) => link("/staff/applications/" + a.id, `${a.student} · ${a.class}`)], ["Возможность", (a) => a.opportunity], ["Статус", (a) => status(a.status)], ["Этап", (a) => STG[a.stage]],
+  ["Ответственный", (a) => a.responsibleName || el("span", {class: "badge warn"}, "не назначен")], ["Следующий шаг", (a) => [a.nextAction || "—", " ", fmt(a.nextDue), a.overdue ? [" ", el("span", {class: "badge err"}, "просрочено")] : ""]]],
+  "Заявок в вашей зоне ответственности нет"));
+{% endblock %}

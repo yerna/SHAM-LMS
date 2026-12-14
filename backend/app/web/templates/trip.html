@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block title %}Выезд{% endblock %}
+{% block content %}<p><a href="/trips">← Выезды</a></p><div id="card"></div>{% endblock %}
+{% block js %}
+const STATE = {planned: "запланирован", out: "в группе", returned: "вернулся", handed_over: "передан взрослому", needs_check: "требует проверки", not_eligible: "не допущен"};
+const CONS = {granted: "дано", declined: "отказ", revoked: "отозвано", missing: "нет ответа", pending: "нет ответа"};
+const STG = {gathered: "На сборе", on_site: "На площадке", returned: "Вернулся", handed_over: "Передан взрослому"};
+load("card", async () => {
+  const t = await api("GET", "/trips/" + P.tid); const v = t.current; const ver = t.currentVersion;
+  const box = el("div", {}, el("h1", {}, v.topic), el("div", {class: "card"}, dl([["Статус", status(t.status)], ["Версия", ver],
+    ["Цель", v.goal], ["Сцены", v.scenes], ["Взрослый контент", {no: "нет", yes: "да", needs_review: "требует оценки"}[v.adultContent]],
+    ["Место", v.location], ["Транспорт", v.transport], ["Точка сбора", v.meetingPoint], ["Выезд", fmt(v.departAt)], ["Возвращение", fmt(v.returnAt)],
+    ["Расписание", v.schedule], ["Передача", v.handover], ["Приказ", v.orderNumber ? `${v.orderNumber} от ${fmt(v.orderDate)}` : "—"],
+    ["Согласования", `координатор: ${v.coordinatorOkBy ? "да" : "нет"}; контент: ${v.contentClearedBy ? "да" : "—"}; завуч: ${v.deputyApprovedBy ? "да" : "нет"}; медсестра: ${v.nurseReadyBy ? "да" : "нет"}`]])));
+  const rev = (step, label, extra) => action(label, "POST", `/trips/${t.id}/review`, () => Object.assign({version: ver, step}, extra ? extra() : {}), "Согласование записано");
+  const acts = el("div", {class: "actions"});
+  if (t.status === "review") {
+    if (has("coordinator")) acts.append(rev("coordinator", "Проверено координатором"));
+    if (has("deputy", "director") && v.adultContent !== "no") acts.append(rev("content", "Контент согласован"));
+    if (has("deputy")) acts.append(rev("deputy", "Утвердить (завуч)"));
+    if (has("nurse")) acts.append(rev("nurse", "Медицинская готовность"));
+    if (has("deputy", "admin")) acts.append(el("input", {id: "order", placeholder: "№ приказа", style: "max-width:140px"}), rev("order", "Зарегистрировать приказ", () => ({note: document.getElementById("order").value})));
+  }
+  if (t.status === "approved") acts.append(action("Группа выехала", "POST", `/trips/${t.id}/depart`, {}, "Выезд начат"));
+  if (["departed", "returned"].includes(t.status)) acts.append(action("Закрыть выезд", "POST", `/trips/${t.id}/close`, {}, "Выезд закрыт", "secondary", "Закрыть"));
+  if (acts.childNodes.length && !has("guardian")) box.append(el("div", {class: "card"}, el("h2", {}, "Действия"), acts));
+  if (t.roster.counts) box.append(el("p", {}, Object.entries(t.roster.counts).map(([k, n]) => el("span", {class: "badge", style: "margin-right:.3rem"}, `${STATE[k]}: ${n}`))));
+  box.append(el("h2", {}, has("guardian") && !has("teacher") ? "Мой ребёнок" : "Участники"), table(t.roster.rows, [
+    ["Ученик", (r) => r.name], ["Согласие", (r) => CONS[r.consent] || r.consent], ["Съёмка/изображение", (r) => CONS[r.image] || r.image],
+    ["Состояние", (r) => STATE[r.state] || r.state], ["Отметки", (r) => Object.entries(r.checks).map(([k, at]) => `${STG[k]} ${time(at)}`).join("; ")],
+    ["", (r) => {
+      const a = el("div", {class: "actions"});
+      if (CHILDREN.some((c) => c.id === r.studentId) && ["review", "approved"].includes(t.status)) {
+        const c = (d, p, l, cls) => action(l, "POST", `/trips/${t.id}/consents`, {participantId: r.participantId, tripVersion: ver, decision: d, purpose: p}, "Ответ сохранён", cls);
+        a.append(c("granted", "participation", "Даю согласие на участие"), c("declined", "participation", "Отказ", "secondary"), c("granted", "image", "Разрешаю съёмку", "secondary"), c("declined", "image", "Запрещаю съёмку", "secondary"));
+      }
+      if (has("nurse") && !r.nurseReady) a.append(action("Готов (мед.)", "POST", `/trips/${t.id}/participants/${r.participantId}/nurse-ready`, {}, "Отмечено", "secondary"));
+      if (t.status === "departed" && r.state !== "not_eligible" && !has("guardian")) Object.entries(STG).forEach(([k, l]) => { if (!r.checks[k]) a.append(action(l, "POST", `/trips/${t.id}/checks`, {participantId: r.participantId, stage: k}, "Отмечено", "secondary")); });
+      return a; }]]));
+  if (has("guardian")) box.append(el("p", {class: "muted"}, "Согласие относится к этой версии выезда. Если школа изменит место, время, транспорт или содержание, согласие нужно будет дать заново. Перед ответом портал попросит подтвердить пароль."));
+  return box;
+});
+{% endblock %}

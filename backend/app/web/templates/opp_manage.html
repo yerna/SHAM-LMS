@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Каталог возможностей{% endblock %}
+{% block content %}<h1>Управление каталогом возможностей</h1>
+<details class="card"><summary>Опубликовать возможность</summary>
+<form data-api="POST /opportunities" data-then="/opportunities/{id}" data-msg="Опубликовано">
+<div class="row"><div><label>Вид</label><select name="kind"><option value="contest">Конкурс</option><option value="olympiad">Олимпиада</option><option value="festival">Фестиваль</option><option value="internship">Стажировка</option><option value="summer_school">Летняя школа</option><option value="announcement">Объявление (без регистрации)</option></select></div>
+<div><label>Направление</label><input name="direction" value="Общее"></div><div><label>Классы с</label><input name="gradeMin" type="number" data-type="int" style="max-width:90px"></div><div><label>по</label><input name="gradeMax" type="number" data-type="int" style="max-width:90px"></div></div>
+<label>Название</label><input name="title" required><label>Организатор</label><input name="organizer" required>
+<label>Описание</label><textarea name="description"></textarea><label>Условия</label><textarea name="conditions"></textarea>
+<div class="row"><div><label>Школьный срок</label><input type="datetime-local" name="schoolDeadline" data-type="dt"></div><div><label>Срок организатора</label><input type="datetime-local" name="externalDeadline" data-type="dt"></div></div>
+<div class="row"><div><label>Ссылка на источник</label><input name="sourceUrl" type="url"></div><div><label>Форма организатора</label><input name="formUrl" type="url"></div></div>
+<label><input type="checkbox" name="isInternal" data-type="bool" value="true"> Внутреннее школьное</label>
+<p><button>Опубликовать</button></p></form></details>
+<div id="list"></div>{% endblock %}
+{% block js %}
+const classes = await api("GET", "/classes");
+load("list", async () => table(await api("GET", "/opportunities"), [
+  ["Возможность", (o) => link("/opportunities/" + o.id, o.title)], ["Вид", (o) => o.kindTitle], ["Срок", (o) => fmt(o.schoolDeadline)], ["Статус", (o) => status(o.status)],
+  ["Рассылка по классам", (o) => o.status === "closed" ? "" : el("form", {"data-api": `POST /opportunities/${o.id}/distribute`, "data-then": "reload", "data-msg": "Разослано ученикам и представителям", class: "row"},
+    el("select", {name: "classIds", multiple: true, size: 3}, classes.map((c) => el("option", {value: c.id}, c.code))), el("button", {class: "secondary"}, "Разослать"))],
+  ["", (o) => [link("/staff/applications?opportunityId=" + o.id, "заявки"), " ", o.status !== "closed" ? action("Закрыть приём", "POST", `/opportunities/${o.id}/close`, {}, "Приём закрыт", "secondary", "Закрыть") : ""]]], "Пусто"));
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Восстановление доступа{% endblock %}
+{% block content %}<div class="card"><h1>Восстановление доступа</h1>
+{% if token %}
+<form method="post" action="/recovery/{{ token }}"><label for="p">Новый пароль (не короче 10 символов)</label>
+<input id="p" name="password" type="password" minlength="10" required autocomplete="new-password"><p><button>Сохранить пароль</button></p></form>
+{% elif sent %}
+<p>Если логин существует, ссылка отправлена по подтверждённому каналу восстановления.</p>
+{% if test_token %}<p class="muted">Тестовый режим: <a href="/recovery/{{ test_token }}">ссылка восстановления</a>.</p>{% endif %}
+{% else %}
+<form method="post" action="/recovery"><label for="l">Логин</label><input id="l" name="login" required autocomplete="username"><p><button>Отправить ссылку</button></p></form>
+{% endif %}</div>{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block title %}Кадры и допуски{% endblock %}
+{% block content %}<h1>Кадры и отзыв доступа</h1>
+<p class="muted">Событие увольнения из кадровой системы мгновенно отзывает доступ в SHAM и отправляет команду на все терминалы СКУД. Задача закрывается после подтверждения каждым терминалом и удаления биометрического шаблона.</p>
+{% if 'hr' in roles %}<section class="card"><h2>Кадровое событие (ручной ввод или резерв интеграции)</h2>
+<form data-api="POST /hr/employment-events" data-then="reload" data-msg="Событие принято: доступ отозван, команды отправлены на терминалы">
+<div class="row"><div><label>ID события в кадровой системе</label><input name="externalEventId" required></div>
+<div><label>Табельный номер (HR ID)</label><input name="employmentId" required placeholder="HR-012"></div>
+<div><label>Дата и время вступления в силу</label><input type="datetime-local" name="effectiveAt" data-type="dt" required></div></div>
+<p><button>Отправить</button></p></form></section>{% endif %}
+<h2>Задачи отзыва доступа</h2><div id="tasks"></div>
+<h2>Ежедневная сверка: пропуска без действующего договора</h2><div id="rec"></div>
+{% endblock %}
+{% block js %}
+load("tasks", async () => table(await api("GET", "/hr/revocations"), [
+  ["Сотрудник", (t) => t.person], ["Создана", (t) => fmt(t.createdAt)], ["Статус", (t) => status(t.status)],
+  ["Терминалы", (t) => el("div", {}, t.items.map((i) => el("div", {}, `${i.device}: `, status(i.status), i.confirmedAt ? ` ${time(i.confirmedAt)} (${i.method === "operator" ? "оператор" : "терминал"})` : "",
+    (has("guard", "guard_head") && i.status !== "confirmed") ? [" ", action("Подтвердить вручную", "POST", `/hr/revocations/${t.id}/items/${i.deviceId}/confirm`, {}, "Подтверждено оператором", "secondary")] : "")))],
+  ["Шаблон удалён", (t) => t.templateRemovedAt ? fmt(t.templateRemovedAt) : (has("guard_head", "it", "hr") ? action("Подтвердить удаление", "POST", `/hr/revocations/${t.id}/template-removed`, {}, "Удаление шаблона подтверждено", "secondary") : "нет")],
+  ["Эскалация", (t) => fmt(t.escalatedAt)]], "Задач нет"));
+if (has("hr", "guard_head")) load("rec", async () => table(await api("GET", "/hr/reconciliation"), [["Сотрудник (ID)", (r) => r.personId], ["Пропуск СКУД", (r) => r.skudRef], ["Проблема", (r) => r.issue]], "Расхождений нет"));
+else document.getElementById("rec").textContent = "Доступно HR и руководителю охраны";
+{% endblock %}

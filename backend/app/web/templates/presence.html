@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Присутствие{% endblock %}
+{% block content %}<h1>Присутствие на территории</h1>
+<div id="sum"></div>
+<div class="tabs" id="tabs"></div>
+<div id="list"></div>
+<p class="muted">Источник — события СКУД, ручные отметки поста и сверки дежурного. При потере связи с постом сводка помечается неполной.</p>{% endblock %}
+{% block js %}
+const G = {inside: "На территории", absent: "Отсутствуют", reconcile: "Требуют сверки"};
+const grp = qs("group") || "";
+document.getElementById("tabs").append(el("a", {href: "?", class: grp ? "" : "on"}, "Все"), ...Object.entries(G).map(([k, v]) => el("a", {href: "?group=" + k, class: grp === k ? "on" : ""}, v)));
+load("sum", async () => {
+  const s = await api("GET", "/presence/summary");
+  return el("div", {}, s.incomplete ? el("div", {class: "flash err", role: "alert"}, "Данные неполные: " + s.incompleteReasons.join("; ")) : null,
+    el("div", {class: "grid"}, el("div", {class: "card"}, el("div", {class: "big"}, s.onTerritory), "учеников на территории из ожидаемых ", s.expected),
+      ...Object.entries(s.summary).map(([k, n]) => el("a", {class: "card stat", href: "?group=" + k}, el("div", {class: "big"}, n), G[k] || k)),
+      el("div", {class: "card"}, Object.entries(s.absentGroups).map(([k, n]) => el("div", {}, `${k}: ${n}`)), el("small", {}, "Вне расписания на территории: " + s.outsideSchedulePresent))),
+    el("p", {class: "muted"}, "Снимок на " + fmt(s.snapshotAt)));
+});
+load("list", async () => {
+  const d = await api("GET", "/presence/students" + (grp ? "?group=" + grp : ""));
+  return table(d.rows, [["Ученик", (r) => r.name], ["Класс", (r) => r.class], ["Смена", (r) => r.shift], ["Состояние", (r) => status(r.status)],
+    ["Основание", (r) => r.absentGroup || r.reason], ["Последнее событие", (r) => r.lastEventAt ? `${time(r.lastEventAt)} (${r.lastSource})` : "—"],
+    ["", (r) => has("duty", "guard_head") && r.status === "reconcile" ? el("div", {class: "actions"},
+      action("Найден на территории", "POST", "/presence/checks", {studentId: r.studentId, state: "inside", basis: "Проверен дежурным лично"}, "Сверка записана", "secondary"),
+      action("Отсутствует", "POST", "/presence/checks", {studentId: r.studentId, state: "absent", basis: "Нет в школе по результатам обхода"}, "Сверка записана", "secondary")) : ""]], "Нет учеников в этой группе");
+});
+{% endblock %}
